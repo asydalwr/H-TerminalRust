@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=H-TerminalRust
+GenericName=Terminal Emulator
+Comment=Arabic-first, GPU-accelerated terminal emulator written in Rust
+Exec=h-terminal-rust
+Icon=h-terminal-rust
+Terminal=false
+Categories=System;TerminalEmulator;Utility;
+Keywords=terminal;shell;prompt;command;arabic;bidi;rust;wgpu;
+StartupWMClass=H-TerminalRust

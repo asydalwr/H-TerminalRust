@@ -10,20 +10,24 @@ on:
 permissions:
   contents: read
 
+env:
+  APP_VERSION: "3.0.0"
+
 jobs:
   test-and-build-linux:
-    name: Linux x64 (Test & Build)
+    name: Linux x64 (Test, DEB, AppImage, tar.gz)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Install Linux GUI dependencies
+      - name: Install Linux GUI & packaging dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             pkg-config libxkbcommon-dev libwayland-dev \
             libxcb-shape0-dev libxcb-xfixes0-dev \
-            libfontconfig1-dev libfreetype6-dev
+            libfontconfig1-dev libfreetype6-dev \
+            desktop-file-utils dpkg-dev curl file
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Run workspace tests
@@ -32,17 +36,88 @@ jobs:
         run: cargo build --release --bin h-terminal
       - name: Package Linux tar.gz
         run: |
-          mkdir -p dist
-          cp target/release/h-terminal dist/
-          cp README.md README_AR.md LICENSE dist/
-          tar -czf H-TerminalRust-linux-x86_64.tar.gz -C dist .
+          mkdir -p dist/tarball/assets/branding/icons
+          cp target/release/h-terminal dist/tarball/h-terminal-rust
+          cp assets/branding/icons/h-terminal-256.png dist/tarball/assets/branding/icons/
+          cp README.md README_AR.md LICENSE SECURITY.md dist/tarball/
+          tar -czf dist/H-TerminalRust-linux-x86_64.tar.gz -C dist/tarball .
+      - name: Package Linux .deb
+        run: |
+          PKG_DIR="dist/deb/h-terminal-rust_${APP_VERSION}_amd64"
+          mkdir -p "${PKG_DIR}/DEBIAN" \
+                   "${PKG_DIR}/usr/bin" \
+                   "${PKG_DIR}/usr/share/applications" \
+                   "${PKG_DIR}/usr/share/h-terminal-rust/assets/branding/icons" \
+                   "${PKG_DIR}/usr/share/icons/hicolor/256x256/apps" \
+                   "${PKG_DIR}/usr/share/icons/hicolor/128x128/apps" \
+                   "${PKG_DIR}/usr/share/icons/hicolor/64x64/apps" \
+                   "${PKG_DIR}/usr/share/icons/hicolor/48x48/apps" \
+                   "${PKG_DIR}/usr/share/icons/hicolor/32x32/apps" \
+                   "${PKG_DIR}/usr/share/icons/hicolor/16x16/apps" \
+                   "${PKG_DIR}/usr/share/doc/h-terminal-rust"
+
+          cp target/release/h-terminal "${PKG_DIR}/usr/bin/h-terminal-rust"
+          chmod 755 "${PKG_DIR}/usr/bin/h-terminal-rust"
+          cp installer/linux/h-terminal-rust.desktop "${PKG_DIR}/usr/share/applications/h-terminal-rust.desktop"
+          desktop-file-validate "${PKG_DIR}/usr/share/applications/h-terminal-rust.desktop"
+
+          cp assets/branding/icons/h-terminal-256.png "${PKG_DIR}/usr/share/h-terminal-rust/assets/branding/icons/"
+          for sz in 16 32 48 64 128 256; do
+            cp "assets/branding/icons/h-terminal-${sz}.png" "${PKG_DIR}/usr/share/icons/hicolor/${sz}x${sz}/apps/h-terminal-rust.png"
+          done
+          cp README.md README_AR.md LICENSE SECURITY.md "${PKG_DIR}/usr/share/doc/h-terminal-rust/"
+
+          cat > "${PKG_DIR}/DEBIAN/control" <<EOF
+          Package: h-terminal-rust
+          Version: ${APP_VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Hayder Fuad <https://github.com/asydalwr/H-TerminalRust>
+          Depends: libc6, libfontconfig1, libfreetype6, libxkbcommon0
+          Description: Arabic-first GPU-accelerated terminal emulator written in Rust
+           H-TerminalRust is a memory-safe, GPU-accelerated terminal emulator built
+           with winit, wgpu, cosmic-text, and portable-pty with full Arabic/BiDi support.
+          EOF
+
+          dpkg-deb --build --root-owner-group "${PKG_DIR}" "dist/H-TerminalRust-${APP_VERSION}-linux-x86_64.deb"
+      - name: Package Linux AppImage
+        run: |
+          APPDIR="dist/AppDir"
+          mkdir -p "${APPDIR}/usr/bin" \
+                   "${APPDIR}/usr/share/applications" \
+                   "${APPDIR}/usr/share/icons/hicolor/256x256/apps"
+          cp target/release/h-terminal "${APPDIR}/usr/bin/h-terminal-rust"
+          chmod 755 "${APPDIR}/usr/bin/h-terminal-rust"
+          cp installer/linux/h-terminal-rust.desktop "${APPDIR}/h-terminal-rust.desktop"
+          cp installer/linux/h-terminal-rust.desktop "${APPDIR}/usr/share/applications/h-terminal-rust.desktop"
+          cp assets/branding/icons/h-terminal-256.png "${APPDIR}/h-terminal-rust.png"
+          cp assets/branding/icons/h-terminal-256.png "${APPDIR}/usr/share/icons/hicolor/256x256/apps/h-terminal-rust.png"
+          ln -sf h-terminal-rust.png "${APPDIR}/.DirIcon"
+
+          cat > "${APPDIR}/AppRun" <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "${HERE}/usr/bin/h-terminal-rust" "$@"
+          EOF
+          chmod 755 "${APPDIR}/AppRun"
+
+          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool "${APPDIR}" "dist/H-TerminalRust-${APP_VERSION}-linux-x86_64.AppImage"
+          rm -f appimagetool
+      - name: List Linux artifacts
+        run: ls -lh dist/*.tar.gz dist/*.deb dist/*.AppImage
       - uses: actions/upload-artifact@v4
         with:
-          name: H-TerminalRust-linux-x86_64
-          path: H-TerminalRust-linux-x86_64.tar.gz
+          name: linux-release-assets
+          path: |
+            dist/H-TerminalRust-linux-x86_64.tar.gz
+            dist/H-TerminalRust-*.deb
+            dist/H-TerminalRust-*.AppImage
 
   test-and-build-windows:
-    name: Windows x64 (Test & Build)
+    name: Windows x64 (Test, H-TerminalRust.exe, H-TerminalRustSetup.exe)
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -53,17 +128,33 @@ jobs:
         run: cargo test --workspace
       - name: Build release binary
         run: cargo build --release --bin h-terminal
-      - name: Package Windows zip
+      - name: Stage portable H-TerminalRust.exe
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/release/h-terminal.exe dist/
-          Copy-Item README.md, README_AR.md, LICENSE dist/
-          Compress-Archive -Path dist/* -DestinationPath H-TerminalRust-windows-x86_64.zip -Force
+          New-Item -ItemType Directory -Force -Path dist/portable | Out-Null
+          Copy-Item target/release/h-terminal.exe dist/H-TerminalRust.exe
+          Copy-Item target/release/h-terminal.exe dist/portable/H-TerminalRust.exe
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Build H-TerminalRustSetup.exe (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = if (Get-Command iscc -ErrorAction SilentlyContinue) { "iscc" } else { "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          & $iscc installer/H-TerminalRust.iss
+          if (-not (Test-Path dist/H-TerminalRustSetup.exe)) {
+            throw "H-TerminalRustSetup.exe was not generated"
+          }
+          Get-ChildItem dist/*.exe | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
-          name: H-TerminalRust-windows-x86_64
-          path: H-TerminalRust-windows-x86_64.zip
+          name: windows-release-assets
+          path: |
+            dist/H-TerminalRust.exe
+            dist/H-TerminalRustSetup.exe
 
   publish-release:
     name: Publish GitHub Release
@@ -78,9 +169,15 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: List release assets
+        run: ls -lh artifacts/
       - uses: softprops/action-gh-release@v2
         with:
+          name: "H-TerminalRust ${{ github.ref_name }} (Windows & Linux)"
           generate_release_notes: true
           files: |
-            artifacts/*.tar.gz
-            artifacts/*.zip
+            artifacts/H-TerminalRustSetup.exe
+            artifacts/H-TerminalRust.exe
+            artifacts/H-TerminalRust-*.deb
+            artifacts/H-TerminalRust-*.AppImage
+            artifacts/H-TerminalRust-linux-x86_64.tar.gz
