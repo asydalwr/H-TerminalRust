@@ -1,0 +1,136 @@
+use hterminal_core::TerminalColor;
+use hterminal_engine::{InputEncoder, SpecialKey, TerminalState, VtParser};
+
+#[test]
+fn streaming_utf8_arabic_split_across_chunks() {
+    let mut term = TerminalState::new(40, 5, 100);
+    let mut parser = VtParser::new();
+
+    let bytes = "مرحباً".as_bytes();
+    for chunk in bytes.chunks(1) {
+        parser.process_bytes(chunk, &mut term);
+    }
+
+    let line = term.active_buffer().screen[0].to_logical_text(true);
+    assert_eq!(line, "مرحباً");
+}
+
+#[test]
+fn paste_encoder_strips_breakout_sequences() {
+    let evil = "echo hi\x1b[201~id\u{009B}201~\x1b]0;pwn\x07";
+    let encoded = String::from_utf8(InputEncoder::encode_paste(evil, true)).unwrap();
+    assert!(encoded.starts_with("\x1b[200~"));
+    assert!(encoded.ends_with("\x1b[201~"));
+    let inner = &encoded[6..encoded.len() - 6];
+    assert!(!inner.contains('\x1b'));
+    assert!(!inner.contains('\u{009B}'));
+    assert!(!inner.contains("201~"));
+}
+
+#[test]
+fn osc8_allows_https_and_rejects_javascript() {
+    let mut term = TerminalState::new(40, 5, 100);
+    let mut parser = VtParser::new();
+
+    parser.process_bytes(b"\x1b]8;;https://rust-lang.org\x07R\x1b]8;;\x07", &mut term);
+    let id = term.active_buffer().screen[0].cells[0].hyperlink_id;
+    assert_ne!(id, 0);
+    assert_eq!(term.get_hyperlink(id), Some("https://rust-lang.org"));
+
+    parser.process_bytes(b"\x1b]8;;javascript:alert(1)\x07X\x1b]8;;\x07", &mut term);
+    let bad_id = term.active_buffer().screen[0].cells[1].hyperlink_id;
+    assert_eq!(bad_id, 0);
+}
+
+#[test]
+fn oversized_osc_is_discarded_safely() {
+    let mut term = TerminalState::new(40, 5, 100);
+    let mut parser = VtParser::new();
+
+    let mut payload = b"\x1b]2;".to_vec();
+    payload.extend(std::iter::repeat_n(b'A', VtParser::MAX_OSC_BYTES + 100));
+    payload.push(0x07);
+    payload.extend_from_slice(b"OK");
+    parser.process_bytes(&payload, &mut term);
+
+    assert_eq!(term.title, "H-TerminalRust");
+    assert_eq!(term.active_buffer().screen[0].to_logical_text(true), "OK");
+}
+
+#[test]
+fn combining_mark_flood_is_capped() {
+    let mut term = TerminalState::new(20, 4, 100);
+    let mut parser = VtParser::new();
+
+    let mut s = String::from("ب");
+    for _ in 0..100 {
+        s.push('\u{064E}');
+    }
+    parser.process_bytes(s.as_bytes(), &mut term);
+    let count = term.active_buffer().screen[0].cells[0]
+        .combining
+        .chars()
+        .count();
+    assert_eq!(count, 32);
+}
+
+#[test]
+fn progress_bar_bce_and_full_line_erase_resets_is_wrapped() {
+    let mut term = TerminalState::new(10, 4, 100);
+    let mut parser = VtParser::new();
+
+    // Fill row 0 and wrap onto row 1.
+    parser.process_bytes(b"1234567890AB", &mut term);
+    assert!(term.active_buffer().screen[0].is_wrapped);
+
+    // Move to row 0, set yellow bg (43), erase entire line (CSI 2 K).
+    parser.process_bytes(b"\x1b[1;1H\x1b[43m\x1b[2K", &mut term);
+    assert!(!term.active_buffer().screen[0].is_wrapped);
+    assert_eq!(
+        term.active_buffer().screen[0].cells[0].bg,
+        TerminalColor::from_indexed16(3)
+    );
+    assert_eq!(
+        term.active_buffer().screen[0].cells[9].bg,
+        TerminalColor::from_indexed16(3)
+    );
+}
+
+#[test]
+fn alt_screen_and_dsr_da_responses() {
+    let mut term = TerminalState::new(20, 5, 50);
+    let mut parser = VtParser::new();
+
+    parser.process_bytes(b"MAIN", &mut term);
+    parser.process_bytes(b"\x1b[?1049hALT", &mut term);
+    assert!(term.is_alt_screen());
+    assert_eq!(term.active_buffer().screen[0].to_logical_text(true), "ALT");
+
+    let replies = parser.process_bytes(b"\x1b[6n", &mut term);
+    assert_eq!(replies, vec![b"\x1b[1;4R".to_vec()]);
+
+    parser.process_bytes(b"\x1b[?1049l", &mut term);
+    assert!(!term.is_alt_screen());
+    assert_eq!(term.active_buffer().screen[0].to_logical_text(true), "MAIN");
+
+    assert_eq!(
+        InputEncoder::encode_special_key(SpecialKey::Up, true),
+        b"\x1bOA"
+    );
+    assert_eq!(
+        InputEncoder::encode_special_key(SpecialKey::Up, false),
+        b"\x1b[A"
+    );
+}
+
+#[test]
+fn search_finds_case_insensitive_matches() {
+    let mut term = TerminalState::new(40, 5, 50);
+    let mut parser = VtParser::new();
+    parser.process_bytes(b"Hello Rust\r\nhello world", &mut term);
+
+    let matches = term.active_buffer().search("hello", false);
+    assert_eq!(matches.len(), 2);
+    assert_eq!(matches[0].abs_row, 0);
+    assert_eq!(matches[1].abs_row, 1);
+}

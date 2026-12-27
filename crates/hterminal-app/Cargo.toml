@@ -1,0 +1,27 @@
+[package]
+name = "hterminal-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "GPU-accelerated cross-platform terminal emulator UI built with winit, wgpu, and cosmic-text."
+
+[[bin]]
+name = "h-terminal"
+path = "src/main.rs"
+
+[dependencies]
+hterminal-core = { path = "../hterminal-core" }
+hterminal-arabic = { path = "../hterminal-arabic" }
+hterminal-engine = { path = "../hterminal-engine" }
+hterminal-pty = { path = "../hterminal-pty" }
+winit.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
+bytemuck.workspace = true
+cosmic-text.workspace = true
+arboard.workspace = true
+log.workspace = true
+env_logger.workspace = true
+image.workspace = true

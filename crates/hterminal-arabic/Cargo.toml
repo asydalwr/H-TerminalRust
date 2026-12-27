@@ -1,0 +1,11 @@
+[package]
+name = "hterminal-arabic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Arabic Unicode detection, contextual shaping, Lam-Alef ligatures, UAX #9 BiDi layout, and logical selection extraction."
+
+[dependencies]
+unicode-bidi.workspace = true

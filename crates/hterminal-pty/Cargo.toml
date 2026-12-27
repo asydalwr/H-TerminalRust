@@ -1,0 +1,15 @@
+[package]
+name = "hterminal-pty"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Cross-platform native PTY host (Windows ConPTY and Linux/Unix POSIX PTY) with shell discovery and session management."
+
+[dependencies]
+hterminal-core = { path = "../hterminal-core" }
+hterminal-engine = { path = "../hterminal-engine" }
+portable-pty.workspace = true
+thiserror.workspace = true
+log.workspace = true
