@@ -1,5 +1,7 @@
 mod app;
+mod palette;
 mod renderer;
+mod ui_state;
 mod workspace;
 
 use app::TerminalApp;
