@@ -1,4 +1,4 @@
-use hterminal_pty::{discover_shells, SessionConfig, TerminalSession};
+use hterminal_pty::{discover_shells, PtySignal, SessionConfig, TerminalSession};
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
@@ -9,8 +9,12 @@ fn pty_session_echo_arabic_resize_and_exit() {
 
     let session = TerminalSession::spawn(SessionConfig {
         executable: "/bin/sh".to_string(),
-        arguments: vec!["-c".to_string(), "printf 'مرحبا Rust\\n'; exit 0".to_string()],
+        arguments: vec![
+            "-c".to_string(),
+            "printf 'مرحبا Rust\\n'; exit 0".to_string(),
+        ],
         working_directory: Some("/tmp".to_string()),
+        startup_command: None,
         env: vec![],
         cols: 80,
         rows: 24,
@@ -33,7 +37,10 @@ fn pty_session_echo_arabic_resize_and_exit() {
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(found, "did not receive expected Arabic UTF-8 output from PTY");
+    assert!(
+        found,
+        "did not receive expected Arabic UTF-8 output from PTY"
+    );
 
     session.resize(100, 30).unwrap();
     {
@@ -52,4 +59,43 @@ fn pty_session_echo_arabic_resize_and_exit() {
         std::thread::sleep(Duration::from_millis(25));
     }
     assert_eq!(code, Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn pty_session_rejects_unsafe_launch_and_terminates_cleanly() {
+    let res = TerminalSession::spawn(SessionConfig {
+        executable: "/bin/sh; rm -rf /".to_string(),
+        arguments: vec![],
+        working_directory: Some("/tmp".to_string()),
+        startup_command: None,
+        env: vec![],
+        cols: 80,
+        rows: 24,
+        scrollback_lines: 100,
+    });
+    assert!(res.is_err());
+
+    let session = TerminalSession::spawn(SessionConfig {
+        executable: "/bin/sh".to_string(),
+        arguments: vec!["-c".to_string(), "sleep 30".to_string()],
+        working_directory: Some("/tmp".to_string()),
+        startup_command: None,
+        env: vec![],
+        cols: 80,
+        rows: 24,
+        scrollback_lines: 100,
+    })
+    .unwrap();
+    session.send_signal(PtySignal::Kill).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut exited = false;
+    while Instant::now() < deadline {
+        if session.try_wait_exit_code().is_some() {
+            exited = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(exited, "child process did not terminate after Kill signal");
 }

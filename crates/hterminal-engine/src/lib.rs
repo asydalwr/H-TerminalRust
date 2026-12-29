@@ -6,6 +6,6 @@ pub mod state;
 
 pub use buffer::{SearchMatch, TerminalBuffer, TerminalLine};
 pub use cell::{CellAttributes, TerminalCell};
-pub use input::{InputEncoder, SpecialKey};
+pub use input::{InputEncoder, KeyModifiers, SpecialKey};
 pub use parser::VtParser;
 pub use state::TerminalState;

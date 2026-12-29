@@ -1,0 +1,18 @@
+[package]
+name = "hterminal-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Cross-platform OS capability detection, shell discovery, Windows DWM/JobObject helpers, and Linux termios/process-group utilities."
+
+[dependencies]
+hterminal-core = { path = "../hterminal-core" }
+serde.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
