@@ -4,12 +4,14 @@ members = [
     "crates/hterminal-core",
     "crates/hterminal-arabic",
     "crates/hterminal-engine",
+    "crates/hterminal-platform",
     "crates/hterminal-pty",
+    "crates/hterminal-plugins",
     "crates/hterminal-app",
 ]
 
 [workspace.package]
-version = "3.0.0"
+version = "3.1.0"
 edition = "2021"
 license = "MIT"
 authors = ["Hayder Fuad"]
@@ -23,8 +25,21 @@ thiserror = "2.0"
 chrono = { version = "0.4", features = ["serde"] }
 regex = "1.11"
 url = "2.5"
+sha2 = "0.10"
 unicode-bidi = "0.3"
 unicode-width = "0.2"
+unicode-segmentation = "1.12"
+unicode-normalization = "0.1"
+libc = "0.2"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
 portable-pty = "0.8"
 winit = "0.30"
 wgpu = "24.0"
@@ -34,7 +49,7 @@ cosmic-text = "0.12"
 arboard = "3.4"
 log = "0.4"
 env_logger = "0.11"
-image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg", "bmp", "webp"] }
 
 [profile.release]
 opt-level = 3

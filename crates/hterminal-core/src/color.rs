@@ -100,9 +100,11 @@ impl TerminalColor {
                     let ch = char::from(b);
                     ch.to_digit(16).map(|d| (d * 17) as u8)
                 };
-                if let (Some(r), Some(g), Some(b)) =
-                    (parse_nib(bytes[0]), parse_nib(bytes[1]), parse_nib(bytes[2]))
-                {
+                if let (Some(r), Some(g), Some(b)) = (
+                    parse_nib(bytes[0]),
+                    parse_nib(bytes[1]),
+                    parse_nib(bytes[2]),
+                ) {
                     return Self::from_rgb(r, g, b);
                 }
             }

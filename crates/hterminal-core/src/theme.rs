@@ -131,11 +131,27 @@ impl ThemeCatalog {
         ]
     }
 
-    pub fn resolve(theme_id: &str, custom_themes: &[TerminalTheme]) -> TerminalTheme {
+    pub fn normalize_theme_id(theme_id: &str) -> &str {
+        match theme_id.trim().to_ascii_lowercase().as_str() {
+            "dark-fluent" => "oled-dark",
+            "light-fluent" => "fluent-light",
+            "arabic-midnight" => "midnight-gold",
+            _ => theme_id.trim(),
+        }
+    }
+
+    pub fn all_themes(custom_themes: &[TerminalTheme]) -> Vec<TerminalTheme> {
         Self::built_in_themes()
             .into_iter()
             .chain(custom_themes.iter().cloned())
-            .find(|t| t.id.eq_ignore_ascii_case(theme_id))
+            .collect()
+    }
+
+    pub fn resolve(theme_id: &str, custom_themes: &[TerminalTheme]) -> TerminalTheme {
+        let normalized = Self::normalize_theme_id(theme_id);
+        Self::all_themes(custom_themes)
+            .into_iter()
+            .find(|t| t.id.eq_ignore_ascii_case(theme_id) || t.id.eq_ignore_ascii_case(normalized))
             .unwrap_or_else(|| Self::built_in_themes().remove(0))
     }
 }
