@@ -24,7 +24,4 @@
 - `windows/`: Multi-size `h-terminal.ico` (`16` to `256px`), `h-terminal-tray.ico`, and 24-bit Inno Setup wizard bitmaps (`installer-wizard-banner.bmp`, `installer-wizard-small.bmp`).
 - `linux/`: Standard Freedesktop `hicolor` tree (`16x16`..`512x512` + `scalable/apps/h-terminal.svg`), `appimage/`, `flatpak/`, and `tray/` assets.
 
-Regenerate all derived assets cleanly from vector geometry using:
-```bash
-dotnet run --project tools/BrandAssetGenerator/BrandAssetGenerator.csproj -- .
-```
+All derived PNG, SVG, ICO, and BMP brand assets are committed directly inside `assets/branding/` and require no .NET tooling to build or package H-TerminalRust. (Historically, the assets were exported from vector geometry in the original `H-Terminal` repository.)
