@@ -753,19 +753,33 @@ mod tests {
     #[test]
     fn workspace_tab_and_split_snapshot_lifecycle() {
         let mut ws = test_workspace();
-        let prof = TerminalProfile {
-            id: "sh".into(),
-            name: "POSIX sh".into(),
-            command_line: "/bin/sh".into(),
-            arguments: vec!["-c".into(), "sleep 2".into()],
-            working_directory: "/tmp".into(),
-            startup_command: None,
-            env: std::collections::BTreeMap::new(),
-            is_default: true,
+        let tmp_dir = std::env::temp_dir().to_string_lossy().into_owned();
+        let prof = if cfg!(windows) {
+            TerminalProfile {
+                id: "cmd".into(),
+                name: "Command Prompt".into(),
+                command_line: "cmd.exe".into(),
+                arguments: vec!["/K".into()],
+                working_directory: tmp_dir.clone(),
+                startup_command: None,
+                env: std::collections::BTreeMap::new(),
+                is_default: true,
+            }
+        } else {
+            TerminalProfile {
+                id: "sh".into(),
+                name: "POSIX sh".into(),
+                command_line: "/bin/sh".into(),
+                arguments: vec!["-c".into(), "sleep 2".into()],
+                working_directory: tmp_dir.clone(),
+                startup_command: None,
+                env: std::collections::BTreeMap::new(),
+                is_default: true,
+            }
         };
-        let p1 = ws.new_tab_with_profile(Some(&prof), None, Some("/tmp"), 80, 24, 500);
+        let p1 = ws.new_tab_with_profile(Some(&prof), None, Some(&tmp_dir), 80, 24, 500);
         assert!(p1);
-        let p2 = ws.new_tab_with_profile(Some(&prof), None, Some("/tmp"), 80, 24, 500);
+        let p2 = ws.new_tab_with_profile(Some(&prof), None, Some(&tmp_dir), 80, 24, 500);
         assert!(p2);
         assert_eq!(ws.tabs.len(), 2);
 
