@@ -89,9 +89,9 @@ fn query_windows_version() -> WindowsCapabilityReport {
     unsafe {
         let mut info: OSVERSIONINFOW = std::mem::zeroed();
         info.dwOSVersionInfoSize = std::mem::size_of::<OSVERSIONINFOW>() as u32;
-        let ntdll = GetModuleHandleA(b"ntdll.dll\0".as_ptr());
+        let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
         if !ntdll.is_null() {
-            if let Some(proc_addr) = GetProcAddress(ntdll, b"RtlGetVersion\0".as_ptr()) {
+            if let Some(proc_addr) = GetProcAddress(ntdll, c"RtlGetVersion".as_ptr().cast()) {
                 let rtl_get_version: RtlGetVersionFn = std::mem::transmute(proc_addr);
                 if rtl_get_version(&mut info) == 0 {
                     return windows_capability_summary(

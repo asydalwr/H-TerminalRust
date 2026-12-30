@@ -1,3 +1,4 @@
+#[cfg(target_os = "linux")]
 use crate::capabilities::PlatformCapabilityReport;
 use crate::DiscoveredShell;
 use std::collections::HashSet;
