@@ -43,7 +43,7 @@ impl AppPaths {
     pub fn legacy_config_dir() -> Option<PathBuf> {
         #[cfg(windows)]
         {
-            return dirs::data_local_dir().map(|d| d.join("HTerminal"));
+            dirs::data_local_dir().map(|d| d.join("HTerminal"))
         }
         #[cfg(not(windows))]
         {

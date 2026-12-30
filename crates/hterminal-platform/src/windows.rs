@@ -136,7 +136,7 @@ pub fn apply_windows_backdrop(
             ) == 0;
         }
         if caps.supports_rounded_corners {
-            let corner: i32 = DWMWCP_ROUND as i32;
+            let corner: i32 = DWMWCP_ROUND;
             applied |= DwmSetWindowAttribute(
                 raw_hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE as u32,
@@ -280,7 +280,7 @@ pub fn discover_windows_shells() -> Vec<DiscoveredShell> {
     };
 
     // 1. PowerShell 7+
-    let mut pwsh_candidates = vec![
+    let pwsh_candidates = vec![
         Some(PathBuf::from(&program_files).join(r"PowerShell\7\pwsh.exe")),
         program_w6432
             .as_ref()
@@ -291,7 +291,7 @@ pub fn discover_windows_shells() -> Vec<DiscoveredShell> {
             .map(|p| PathBuf::from(p).join(r"Microsoft\WindowsApps\pwsh.exe")),
         find_on_path("pwsh.exe").map(PathBuf::from),
     ];
-    if let Some(pwsh) = first_existing(pwsh_candidates.drain(..).collect()) {
+    if let Some(pwsh) = first_existing(pwsh_candidates) {
         out.push(DiscoveredShell {
             id: "pwsh-7".into(),
             name: "PowerShell 7".into(),
