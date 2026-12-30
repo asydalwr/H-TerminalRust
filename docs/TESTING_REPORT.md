@@ -1,46 +1,54 @@
 # Testing Report — H-TerminalRust (v3.1.0)
 
-## Environment
+## Environments Verified
 
-- **OS**: Ubuntu 24.04 (`x86_64-unknown-linux-gnu`), glibc 2.39, headless container (no interactive display server)
-- **Toolchain**: `rustc 1.100.0`, `cargo 1.100.0`, `rustfmt`, `clippy`
-- **Branch**: `migration/rust-native-finalization`
+- **Linux `x86_64` (Local VM)**: Ubuntu 24.04 (`x86_64-unknown-linux-gnu`), glibc 2.39, `rustc 1.100.0 (0ef1bc386 2026-11-09)`, `cargo 1.100.0 (3acc79c0c 2026-11-05)`, headless container.
+- **Linux `x86_64` (GitHub Actions `ubuntu-latest`)**: [Run 52673844094](https://github.com/asydalwr/H-TerminalRust/actions/runs/52673844094), job `163011269393` (commit `69c36bc`).
+- **Windows `x86_64` (GitHub Actions `windows-latest`)**: [Run 52673844094](https://github.com/asydalwr/H-TerminalRust/actions/runs/52673844094), job `163011269995` (commit `69c36bc`).
 
 ## Static Analysis & Quality Gates
 
-| Check | Command | Result |
+| Check | Status | Evidence |
 | --- | --- | --- |
-| Formatting | `cargo fmt --all -- --check` | **PASS** (0 diffs) |
-| Compilation (all targets) | `cargo check --workspace --all-targets` | **PASS** (0 errors, 0 warnings) |
-| Strict Linting | `cargo clippy --workspace --all-targets -- -D warnings` | **PASS** (0 errors, 0 warnings across all 7 crates + tests) |
-| `todo!()` / `unimplemented!()` scan | `rg -n "todo!\(\)|unimplemented!\(" crates/` | **PASS** (0 hits) |
-| `.NET` production code scan | `rg -n "csproj|\.sln|Avalonia|WPF|NuGet|dotnet" --glob '!docs/*.md' --glob '!target/**' .` | **PASS** (0 production hits) |
-| `cargo-audit` / `cargo-deny` | Not preinstalled in VM | **NOT RUN LOCALLY** (configured as blocking `rustsec/audit-check@v2` CI job) |
-| Packaging XML validation | `ElementTree.parse(metainfo.xml)` | **PASS** |
-| `desktop-file-validate` | Not preinstalled in VM | **NOT RUN LOCALLY** (executed in Linux CI job) |
+| `cargo fmt --all -- --check` | **PASS** | Local Linux, CI `ubuntu-latest`, and CI `windows-latest` |
+| `cargo check --workspace --all-targets` | **PASS** | Local Linux (`0` errors, `0` warnings) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | **PASS** | Local Linux, CI `ubuntu-latest`, and CI `windows-latest` (`0` errors, `0` warnings) |
+| `todo!()` / `unimplemented!()` scan | **PASS** | `0` occurrences inside `crates/` |
+| `.NET` production code / binary scan | **PASS** | `0` production hits; `ldd` clean on Linux; zero managed DLL refs in `H-TerminalRust.exe` |
+| `rustsec/audit-check@v2` (`Cargo.lock`) | **PASS** | CI job `163011269783`: `0` vulnerabilities (8 unmaintained warnings, 4 yanked crates) |
+| `cargo-audit` / `cargo-deny` (local VM) | **NOT VERIFIED** | Not preinstalled in local container; covered by CI `security-audit` |
+| `desktop-file-validate` | **PASS** | Executed in CI `ubuntu-latest` `.deb` packaging step |
+| `metainfo.xml` XML parse | **PASS** | `ElementTree.parse` OK locally |
 
 ## Automated Test Suite Results (`cargo test --workspace`)
 
-Total: **59 passed, 0 failed, 1 ignored** (release-mode micro-benchmark `perf_bench`, run separately).
-
-| Crate / Target | Passed | Failed | Scope |
+| Crate / Target | Linux (Local & CI) | Windows (CI `windows-latest`) | Scope |
 | --- | ---: | ---: | --- |
-| `hterminal-core` (`tests/core_tests.rs`) | 12 | 0 | Color parsing, bilingual paste guard, path env expansion, HTML XSS/CSS escaping, URL allowlist, session restore & split ratio clamping, settings import sanitization, v2 PascalCase migration & backup, theme aliasing, UNC/shell-sub/bg-image guards, URL punctuation trimming, history secret filter/sort/clear |
-| `hterminal-arabic` (`tests/arabic_tests.rs`) | 3 | 0 | Extended Unicode blocks/digits/diacritics, contextual shaping & `U+06C3` fix & Lam-Alef, BiDi matrix round-trip & clusters |
-| `hterminal-engine` (`tests/engine_tests.rs`) | 10 | 0 | Alt-screen + DSR/DA, combining flood cap, DEC line drawing + mouse modes + modified keys, ISO 8613-6 colon truecolor + underline styles + `DECSCUSR`, paste breakout stripping, `OSC 8` allowlist & `OSC 52` blocked, BCE + resize reflow, oversized OSC discard, combining-aware search columns, chunked UTF-8 Arabic |
-| `hterminal-platform` (`tests/platform_tests.rs`) | 5 | 0 | DE/display server detection, Linux shell discovery + usrmerge dedup, safe URL opener scheme rejection, `/etc/os-release` parsing, Windows version capability gates |
-| `hterminal-plugins` (`tests/plugin_tests.rs`) | 2 | 0 | Built-in commands registration/execution, manifest validation (permissions, API v1, ESC rejection, SHA-256 allowlist) |
-| `hterminal-pty` (`tests/pty_tests.rs`) | 2 | 0 | Live Linux POSIX PTY Arabic echo + resize + clean exit, unsafe launch rejection + clean termination |
-| `hterminal-app` (unit tests) | 5 | 0 | Default keybinding action mapping, gesture matching, `Rect::contains`, bilingual command palette entries/filtering, workspace tab/pin/move/split/divider/session-snapshot lifecycle |
-| `tests/arabic/arabic_matrix.rs` | 20 | 0 | All 20 required Arabic RTL, Unicode, OpenType (`cosmic-text`), cursor, selection, copy/paste, history, scrollback, resize reflow, and emoji ZWJ scenarios |
-| `tests/perf/perf_bench.rs` | — | — | 1 `#[ignore]`d release-mode benchmark (see `docs/PERFORMANCE_REPORT.md`) |
+| `hterminal-core` (`tests/core_tests.rs`) | **12 passed** | **12 passed** | Colors, bilingual paste guard, path expansion, HTML XSS/CSS escaping, URL allowlist, session restore & clamping, settings sanitization, v2 PascalCase migration & backup, theme aliasing, UNC/shell-sub/bg-image guards, URL trimming, history secret filter/sort/clear |
+| `hterminal-arabic` (`tests/arabic_tests.rs`) | **3 passed** | **3 passed** | Extended Unicode blocks/digits/diacritics, contextual shaping & `U+06C3` fix & Lam-Alef, BiDi matrix & clusters |
+| `hterminal-engine` (`tests/engine_tests.rs`) | **10 passed** | **10 passed** | Alt-screen + DSR/DA, combining flood cap, DEC line drawing + mouse modes + modified keys, ISO 8613-6 colon truecolor + underline styles + `DECSCUSR`, paste breakout stripping, `OSC 8` allowlist & `OSC 52` blocked, BCE + resize reflow, oversized OSC discard, combining-aware search columns, chunked UTF-8 Arabic |
+| `hterminal-platform` (`tests/platform_tests.rs`) | **5 passed** | **5 passed** | DE/display server detection, Linux shell discovery + usrmerge dedup, safe URL opener scheme rejection, `/etc/os-release` parsing, Windows version capability gates |
+| `hterminal-plugins` (`tests/plugin_tests.rs`) | **2 passed** | **2 passed** | Built-in commands registration/execution, manifest validation (permissions, API v1, ESC rejection, SHA-256 allowlist) |
+| `hterminal-pty` (`tests/pty_tests.rs`) | **2 passed** (Unix) | **1 passed** (Windows) | Unix: live POSIX PTY Arabic echo + resize + exit, unsafe launch rejection + kill. Windows: `windows_conpty_discovery_and_lifecycle` (shell discovery, unsafe launch rejection, real ConPTY `cmd.exe` echo + resize + kill) |
+| `hterminal-app` (unit tests) | **5 passed** | **5 passed** | Default keybinding action mapping, gesture matching, `Rect::contains`, bilingual palette entries/filtering, cross-platform workspace tab/pin/move/split/divider/session-snapshot lifecycle |
+| `tests/arabic/arabic_matrix.rs` | **20 passed** | **20 passed** | All 20 Arabic/BiDi/Unicode/OpenType (`cosmic-text`)/cursor/selection/copy-paste/history/scrollback/reflow/emoji ZWJ scenarios |
+| `tests/perf/perf_bench.rs` | 1 ignored (run in release) | 1 ignored | Micro-benchmarks (`docs/PERFORMANCE_REPORT.md`) |
+| **TOTAL** | **59 passed, 0 failed, 1 ignored** | **58 passed, 0 failed, 1 ignored** | **PASS on both OSes** |
 
-## Classification: Verified vs. Not Yet Verified
+## Arabic Visual Quality Gate Breakdown (`tests/arabic/arabic_matrix.rs`)
 
-- **Compiled & unit/integration tested on Linux `x86_64`**: All 7 crates (`hterminal-core`, `hterminal-arabic`, `hterminal-engine`, `hterminal-platform`, `hterminal-pty`, `hterminal-plugins`, `hterminal-app`).
-- **Runtime verified on Linux `x86_64` (headless)**: POSIX PTY spawning, Arabic echo, resizing, process termination, `cosmic-text` HarfBuzz/rustybuzz shaping glyph generation, filesystem migrations/backups, security guards.
-- **NOT yet runtime verified**:
-  - Interactive GPU window rendering, visual Arabic screenshot inspection (Wayland / X11 / DX12), drag-and-drop, IME composition, multi-window, mouse clicks/scrolling, and visual layout of modals/settings dialog.
-  - **Windows `x86_64` v3.1.0**: v3.0.0 passed GitHub Actions CI (`windows-latest`), but v3.1.0 introduces `windows-sys` DWM/Job Object/Registry/WSL code requiring a fresh Windows CI run and native Windows testing.
-  - **Linux `ARM64` / Windows `ARM64`**: Not compiled or tested yet.
-  - **Fedora RPM / Arch PKGBUILD / Flatpak**: Templates only; not yet built inside native environments.
+| Category | Scenarios | Status |
+| --- | --- | --- |
+| Unicode logical-order preservation | `s01`, `s02`, `s08`, `s09`, `s10`, `s11`, `s12`, `s17`, `s18` | **PASS** (automated) |
+| BiDi layout & bracket mirroring | `s03`, `s04`, `s05`, `s06`, `s20` | **PASS** (automated) |
+| OpenType shaping (`cosmic-text` HarfBuzz/`rustybuzz` glyph production) | `s19` | **PASS** (automated glyph check — Linux & Windows) |
+| Cursor mapping across combining marks | `s14` | **PASS** (automated) |
+| Selection & cluster boundary safety | `s07`, `s15`, `s20` | **PASS** (automated) |
+| Clipboard copy/paste round-trip, history & Arabic paste guard | `s13`, `s16` | **PASS** (automated) |
+| **Actual visual desktop screenshot rendering (Wayland/X11/DX12)** | All 20 scenarios visually | **NOT VERIFIED** (requires live interactive desktop) |
+
+## Remaining Verification Gaps
+
+- **Interactive GUI runtime & screenshots**: Window layout, Settings 4-tab modal, IME composition, multi-window, mouse clicks/scrolling, drag-and-drop, and Mica/Acrylic DWM appearance on Windows 11/10 are **NOT VERIFIED**.
+- **Linux `ARM64` & Windows `ARM64`**: **NOT VERIFIED** (not compiled or tested).
+- **Fedora RPM / Arch PKGBUILD / Flatpak**: Templates only — **NOT VERIFIED** on native distros.

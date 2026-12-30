@@ -2,47 +2,40 @@
 
 ## Executive Summary
 
-Starting from the existing `H-TerminalRust` v3.0.0 baseline (`main` @ `49f5d84`), all work was performed non-destructively on branch `migration/rust-native-finalization`. The repository was audited against the read-only original C#/.NET 8 `asydalwr/H-Terminal` reference, recovered and expanded from **5 to 7 cohesive Rust crates**, hardened across terminal parsing, Arabic RTL shaping, OS integration, plugin sandboxing, and desktop UI, tested with **59 automated checks**, benchmarked in release mode, and documented in both Arabic and English.
+All recovery, hardening, cross-platform CI execution, and artifact verification work was performed non-destructively on branch `migration/rust-native-finalization` in `asydalwr/H-TerminalRust` (`origin/main` untouched at `49f5d84`, original `H-Terminal` read-only). Following 3 targeted CI fix commits (`764a5ac`, `e6a7e84`, `69c36bc`), **GitHub Actions [Run 52673844094](https://github.com/asydalwr/H-TerminalRust/actions/runs/52673844094) passed across all 3 jobs**: Linux `x86_64`, Windows `x86_64`, and `Security Audit (Cargo.lock)`.
 
-## Initial State vs. Final State
+## Initial State vs. Verified State
 
-| Metric | Initial Baseline (`v3.0.0` @ `49f5d84`) | Final State (`v3.1.0` on `migration/rust-native-finalization`) |
+| Metric | Initial Baseline (`v3.0.0` @ `49f5d84`) | Verified State (`v3.1.0` @ `69c36bc`) |
 | --- | --- | --- |
 | Workspace crates | 5 (`core`, `arabic`, `engine`, `pty`, `app`) | 7 (+ `hterminal-platform`, `hterminal-plugins`) |
-| C# / .NET production code | 0 files (already removed in v3.0) | 0 files (1 historical README command note cleaned) |
-| `cargo fmt --all -- --check` | FAIL | **PASS** |
-| `cargo clippy --workspace --all-targets -- -D warnings` | FAIL (2 errors, downstream unreached) | **PASS** (0 warnings, 0 errors) |
-| Automated tests passing | 21 passed | **59 passed** (0 failed, 1 ignored perf bench) |
-| `tests/arabic/` 20-scenario suite | Absent | **20/20 passed** |
-| Release binary (`x86_64` Linux) | Not measured in baseline | **13 MB** stripped, thin LTO, zero `.NET` links |
-| `unsafe` isolation | Scattered? None in core | 100% isolated in `hterminal-platform` with `// SAFETY:` comments |
-| Documentation files | 3 (`README`, `README_AR`, `SECURITY`) | Complete bilingual AR/EN suite (17+ docs) |
+| C# / .NET production code | 0 files | 0 files (ELF & PE binaries verified clean) |
+| `cargo fmt --all -- --check` | FAIL | **PASS** (Linux local + Linux/Windows CI) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | FAIL | **PASS** (Linux local + Linux/Windows CI) |
+| Automated tests | 21 passed | **59 passed** (Linux) / **58 passed** (Windows, incl. ConPTY) |
+| `tests/arabic/` 20-scenario suite | Absent | **20/20 PASS** (Linux + Windows CI) |
+| `rustsec/audit-check@v2` (`Cargo.lock`) | Absent | **PASS** (`0` vulnerabilities; 8 unmaintained warnings; 4 yanked) |
+| Release artifacts generated & verified | v3.0.0 only | 6 v3.1.0 artifacts (`.deb`, `.AppImage`, `.tar.gz`, `.exe`, `.zip`, `Setup.exe`) |
+| `unsafe` isolation | None in core | 100% isolated in `hterminal-platform` with `// SAFETY:` comments |
 
-## Previous Rust Module Recovery Summary
+## Issues Found & Fixed During Real CI Execution
 
-- **Retained & Extended (5 crates)**:
-  - `hterminal-core` — kept clean base; added `metadata.rs`, `session_restore.rs` (`SessionRestoreService` + `ProfileService`), legacy v1/v2 PascalCase migration + backup, theme aliasing, bilingual paste guard, image allowlist.
-  - `hterminal-arabic` — kept Unicode/shaper/BiDi structure; fixed `U+06C3` bug, added Extended-C, digits/punctuation, NFC, grapheme clusters, `VisualRun`, `logical_to_visual`, `extract_logical_selection_by_cell_cols`.
-  - `hterminal-engine` — kept streaming parser/buffer/input; fixed ISO 8613-6 `:` subparams, `38:2::R:G:B`, intermediates, `DECSCUSR`, DEC Special Graphics, `DECOM`, mouse/focus modes, wide-char cleanup, soft-wrap reflow, live-preserving `OSC 8` GC, explicit `OSC 52` block, modified key encoding, combining-aware search.
-  - `hterminal-pty` — kept `portable-pty` wrapper; added `IUTF8`, pgrp signals, Windows `ChildJobObject`, `PtySignal`, startup cmd/CWD, bounded 500 ms `Drop`.
-  - `hterminal-app` — substantially rebuilt UI/renderer layer: software GPU fallback, 512-entry LRU row shaping cache, hybrid ASCII/HarfBuzz Arabic rendering, full desktop chrome, 4-tab Settings (incl. bg image path & custom theme hex fields), About + notices, blocking paste confirm modal, export picker, pane/tab context menus, multi-window, divider drag, IME, SGR mouse, Ctrl+Click safe URLs, cell-column BiDi selection copy.
-- **Newly Added (2 crates)**:
-  - `hterminal-platform` — native Linux/Windows OS APIs + shell-free URL opener.
-  - `hterminal-plugins` — declarative `.hterminal-plugin.json` manifest loader replacing unsafe `.dll` loading.
+1. **Run `52635578874` (`e7a7af5`)**:
+   - Windows Clippy `needless_return` in `crates/hterminal-core/src/paths.rs:46` → fixed in `764a5ac`.
+   - Proactive audit caught missing `Win32_Security` feature for `CreateJobObjectW` and redundant `DWMWCP_ROUND as i32` cast → fixed in `764a5ac`.
+   - `security-audit` HTTP 403 (`checks: write` missing) → fixed in `764a5ac`.
+2. **Run `52672761187` (`764a5ac`)**:
+   - `Security Audit` & `Linux x64` **PASS**.
+   - Windows Clippy caught unused `PlatformCapabilityReport` import in `linux.rs:1` and `manual_c_str_literals` in `windows.rs:92,94` → fixed in `e6a7e84`.
+3. **Run `52673239257` (`e6a7e84`)**:
+   - `Security Audit` & `Linux x64` **PASS**.
+   - Windows Clippy caught Unix-only unused imports in `crates/hterminal-pty/tests/pty_tests.rs:1-2` → gated imports, added real Windows ConPTY test `windows_conpty_discovery_and_lifecycle`, and made `workspace_tab_and_split_snapshot_lifecycle` cross-platform in `69c36bc`.
+4. **Run `52673844094` (`69c36bc`)**:
+   - **ALL 3 JOBS PASS** (Linux x64 3m01s, Security Audit 3m23s, Windows x64 4m58s).
 
-## Verification Distinction
+## Verification Status Distinction
 
-| Status | Scope |
-| --- | --- |
-| **Implemented** | All 7 crates, UI modals/chrome, Windows & Linux platform modules, declarative plugin system, CI/release workflow, pure-Rust packaging templates, bilingual docs. |
-| **Compiled** | All 7 crates & test targets + release binary `target/release/h-terminal` on Linux `x86_64`. |
-| **Unit / Integration Tested** | 59/59 automated tests passing on Linux `x86_64` (including 20-scenario Arabic suite and live POSIX PTY tests). |
-| **Runtime Verified (headless)** | Linux POSIX PTY Arabic echo/resize/kill, `cosmic-text` shaping glyph output, config v2 migration & backup, plugin validation, release benchmark execution, `ldd` linkage check. |
-| **Not Yet Verified** | Interactive GPU visual rendering/screenshots (Linux Wayland/X11 & Windows DX12), Windows `x86_64` v3.1.0 CI compile/runtime (`windows-sys` additions), Linux/Windows `ARM64`, Fedora RPM / Arch PKGBUILD / Flatpak builds, and local `cargo-audit` scan (wired in CI). |
+- **PASS (Compiled, Automated Tests, Headless Runtime & CI Packaging)**: Linux `x86_64`, Windows `x86_64` (including live ConPTY smoke test), `rustsec/audit-check@v2`, zero `.NET` runtime checks, release micro-benchmarks (`docs/PERFORMANCE_REPORT.md`), and all 6 downloadable release artifacts.
+- **NOT VERIFIED**: Interactive GPU window rendering & Arabic visual screenshots (Wayland/X11/DX12), Windows 11/10 DWM Mica/Acrylic visual appearance, `ARM64` (Windows & Linux), native Fedora RPM / Arch PKGBUILD / Flatpak builds, and local `cargo-audit`/`cargo-deny` CLI execution.
 
-## Remaining Next Steps for Maintainer
-
-1. Push `migration/rust-native-finalization` to GitHub (or open a PR) so `security-audit`, `test-and-build-linux`, and `test-and-build-windows` run on native GitHub Actions runners.
-2. Perform interactive desktop visual QA of Arabic RTL rendering, settings tabs, IME, split-divider drag, and multi-window flows on both Linux (Wayland/X11) and Windows 10/11.
-3. Add ARM64 runners and validate RPM/Arch/Flatpak packages before claiming distribution support for those targets.
-4. Review and approve before merging `migration/rust-native-finalization` into `main` or tagging `v3.1.0`.
+See [FINAL_RELEASE_READINESS_REPORT.md](FINAL_RELEASE_READINESS_REPORT.md) for the complete release gate table and artifact checksums.
