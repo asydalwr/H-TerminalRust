@@ -207,20 +207,20 @@ impl TerminalApp {
     }
 
     fn spawn_window(&mut self, event_loop: &ActiveEventLoop, try_restore: bool) {
-        let mut attrs = Window::default_attributes()
+        let attrs = Window::default_attributes()
             .with_title("H-TerminalRust — Arabic-First GPU Terminal")
             .with_inner_size(LogicalSize::new(1260.0, 780.0))
             .with_min_inner_size(LogicalSize::new(620.0, 400.0))
             .with_window_icon(load_window_icon());
 
         #[cfg(target_os = "linux")]
-        {
+        let attrs = {
             use winit::platform::wayland::WindowAttributesExtWayland;
             use winit::platform::x11::WindowAttributesExtX11;
-            attrs = WindowAttributesExtX11::with_name(attrs, "H-TerminalRust", "h-terminal-rust");
-            attrs =
-                WindowAttributesExtWayland::with_name(attrs, "H-TerminalRust", "h-terminal-rust");
-        }
+            let attrs =
+                WindowAttributesExtX11::with_name(attrs, "H-TerminalRust", "h-terminal-rust");
+            WindowAttributesExtWayland::with_name(attrs, "H-TerminalRust", "h-terminal-rust")
+        };
 
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),

@@ -127,8 +127,9 @@ jobs:
           chmod 755 "${APPDIR}/usr/bin/h-terminal-rust"
           cp installer/linux/h-terminal-rust.desktop "${APPDIR}/h-terminal-rust.desktop"
           cp installer/linux/h-terminal-rust.desktop "${APPDIR}/usr/share/applications/h-terminal-rust.desktop"
-          # Place AppStream file under the desktop basename expected by appimagetool.
-          cp packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml "${APPDIR}/usr/share/metainfo/h-terminal-rust.appdata.xml"
+          # Keep AppStream filename matching component <id> so appimagetool's appstreamcli check passes.
+          cp packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml "${APPDIR}/usr/share/metainfo/io.github.hayderfuad.HTerminalRust.metainfo.xml"
+          appstreamcli validate-tree --no-net --explain "${APPDIR}"
           cp assets/branding/icons/h-terminal-256.png "${APPDIR}/h-terminal-rust.png"
           cp assets/branding/icons/h-terminal-256.png "${APPDIR}/usr/share/icons/hicolor/256x256/apps/h-terminal-rust.png"
           ln -sf h-terminal-rust.png "${APPDIR}/.DirIcon"
