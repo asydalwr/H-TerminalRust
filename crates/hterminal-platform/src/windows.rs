@@ -499,3 +499,25 @@ fn read_wsl_distros() -> Vec<String> {
 pub fn discover_windows_shells() -> Vec<DiscoveredShell> {
     Vec::new()
 }
+
+/// Displays a native Win32 modal error dialog for fatal startup failures when the
+/// release binary uses `windows_subsystem = "windows"` and has no console attached.
+#[cfg(windows)]
+pub fn show_fatal_error_dialog(title: &str, message: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+
+    let title_w: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    let msg_w: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: Both strings are valid NUL-terminated UTF-16 buffers outliving the MessageBoxW call.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            msg_w.as_ptr(),
+            title_w.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+pub fn show_fatal_error_dialog(_title: &str, _message: &str) {}

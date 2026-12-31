@@ -10,8 +10,8 @@ pub use linux::{
 };
 pub use opener::open_safe_url;
 pub use windows::{
-    apply_windows_backdrop, discover_windows_shells, windows_capability_summary,
-    WindowsCapabilityReport,
+    apply_windows_backdrop, discover_windows_shells, show_fatal_error_dialog,
+    windows_capability_summary, WindowsCapabilityReport,
 };
 
 #[derive(Debug, Clone)]

@@ -207,25 +207,45 @@ impl TerminalApp {
     }
 
     fn spawn_window(&mut self, event_loop: &ActiveEventLoop, try_restore: bool) {
-        let attrs = Window::default_attributes()
+        let mut attrs = Window::default_attributes()
             .with_title("H-TerminalRust — Arabic-First GPU Terminal")
             .with_inner_size(LogicalSize::new(1260.0, 780.0))
             .with_min_inner_size(LogicalSize::new(620.0, 400.0))
             .with_window_icon(load_window_icon());
 
-        let Ok(window) = event_loop.create_window(attrs) else {
-            self.logger.error("app", "failed to create winit window");
-            return;
+        #[cfg(target_os = "linux")]
+        {
+            use winit::platform::wayland::WindowAttributesExtWayland;
+            use winit::platform::x11::WindowAttributesExtX11;
+            attrs = WindowAttributesExtX11::with_name(attrs, "H-TerminalRust", "h-terminal-rust");
+            attrs =
+                WindowAttributesExtWayland::with_name(attrs, "H-TerminalRust", "h-terminal-rust");
+        }
+
+        let window = match event_loop.create_window(attrs) {
+            Ok(w) => Arc::new(w),
+            Err(err) => {
+                let msg = format!("failed to create winit window: {err}");
+                self.logger.error("app", &msg);
+                #[cfg(all(windows, not(debug_assertions)))]
+                if self.windows.is_empty() {
+                    hterminal_platform::show_fatal_error_dialog("H-TerminalRust", &msg);
+                }
+                return;
+            }
         };
-        let window = Arc::new(window);
         let theme = self.current_theme();
         apply_backdrop_to_window(&window, theme.is_dark, self.settings.backdrop);
 
         let renderer = match GpuRenderer::new(Arc::clone(&window), &self.settings) {
             Ok(r) => r,
             Err(err) => {
-                self.logger
-                    .error("renderer", &format!("failed to initialize wgpu: {err}"));
+                let msg = format!("failed to initialize wgpu: {err}");
+                self.logger.error("renderer", &msg);
+                #[cfg(all(windows, not(debug_assertions)))]
+                if self.windows.is_empty() {
+                    hterminal_platform::show_fatal_error_dialog("H-TerminalRust", &msg);
+                }
                 return;
             }
         };
