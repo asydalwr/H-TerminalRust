@@ -209,3 +209,36 @@ fn search_finds_matches_with_combining_marks_and_accurate_columns() {
     assert_eq!(matches[1].abs_row, 1);
     assert_eq!(matches[1].col_start, 0);
 }
+
+#[test]
+fn resize_shrink_reflow_tracks_cursor_row() {
+    let mut term = TerminalState::new(80, 20, 50);
+    let mut parser = VtParser::new();
+    // Write a 60-char line (wraps into 2 lines when shrunk to 30 cols) followed by a prompt.
+    parser.process_bytes(
+        b"012345678901234567890123456789012345678901234567890123456789\r\nuser@host:~$ ",
+        &mut term,
+    );
+    assert_eq!(term.cursor_row, 1);
+    assert_eq!(term.cursor_col, 13);
+
+    // Shrink width from 80 -> 30: line 0 wraps into 2 rows, so prompt moves to row 2.
+    term.resize(30, 20);
+    assert_eq!(term.cursor_row, 2);
+    assert_eq!(term.cursor_col, 13);
+    assert_eq!(
+        term.active_buffer().screen[2].to_logical_text(true),
+        "user@host:~$"
+    );
+
+    // Verify shrinking height with content pushes top rows into scrollback and shifts cursor upward.
+    let mut tall = TerminalState::new(40, 10, 50);
+    parser.process_bytes(
+        b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8",
+        &mut tall,
+    );
+    assert_eq!(tall.cursor_row, 8);
+    tall.resize(40, 5);
+    assert_eq!(tall.cursor_row, 3);
+    assert_eq!(tall.active_buffer().screen[3].to_logical_text(true), "l8");
+}

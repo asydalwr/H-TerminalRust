@@ -150,14 +150,24 @@ impl TerminalState {
         let cols = cols.max(1);
         let rows = rows.max(1);
         let (fg, bg) = (self.current_fg, self.current_bg);
-        self.main_buffer.resize_with_mode(cols, rows, true, fg, bg);
-        if let Some(ref mut alt) = self.alt_buffer {
-            alt.resize_with_mode(cols, rows, false, fg, bg);
-        }
+        let (main_r, main_c) = self.main_buffer.resize_with_cursor(
+            cols,
+            rows,
+            true,
+            fg,
+            bg,
+            self.cursor_row,
+            self.cursor_col,
+        );
+        let (new_row, new_col) = if let Some(ref mut alt) = self.alt_buffer {
+            alt.resize_with_cursor(cols, rows, false, fg, bg, self.cursor_row, self.cursor_col)
+        } else {
+            (main_r, main_c)
+        };
         self.scroll_top = 0;
         self.scroll_bottom = rows - 1;
-        self.cursor_row = self.cursor_row.min(rows - 1);
-        self.cursor_col = self.cursor_col.min(cols - 1);
+        self.cursor_row = new_row.min(rows - 1);
+        self.cursor_col = new_col.min(cols - 1);
         self.wrap_pending = false;
     }
 

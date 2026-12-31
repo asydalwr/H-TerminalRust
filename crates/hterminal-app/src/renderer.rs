@@ -5,8 +5,8 @@ use crate::ui_state::{
 use crate::workspace::{DividerInfo, Rect, Workspace};
 use bytemuck::{Pod, Zeroable};
 use cosmic_text::{
-    Attrs, Buffer as TextBuffer, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent,
-    Weight,
+    Align, Attrs, Buffer as TextBuffer, Family, FontSystem, Metrics, Shaping, SwashCache,
+    SwashContent, Weight, Wrap,
 };
 use hterminal_arabic::contains_rtl_or_bidi_trigger;
 use hterminal_core::{
@@ -178,6 +178,7 @@ struct CachedGlyph {
     cache_key: cosmic_text::CacheKey,
     rel_x: f32,
     rel_y: f32,
+    width: f32,
     cell_col: usize,
 }
 
@@ -710,7 +711,9 @@ impl GpuRenderer {
         ];
         let mut right_x = w - 8.0 * s;
         // Theme quick chip on far right
-        let chip_w = 112.0 * s;
+        let chip_font_px = (10.5 * s).max(9.0);
+        let measured_chip_w = self.measure_ui_text_width(&theme.name, chip_font_px);
+        let chip_w = (measured_chip_w + 20.0 * s).clamp(112.0 * s, 224.0 * s);
         let chip_rect = Rect {
             x: right_x - chip_w,
             y: (tab_h - 24.0 * s) * 0.5,
@@ -727,14 +730,15 @@ impl GpuRenderer {
                 6.0 * s,
                 surface_rgb.to_wgpu_rgba(0.95),
             );
-            self.draw_ui_text(
+            self.draw_ui_text_aligned(
                 &mut quads,
                 &theme.name,
                 chip_rect.x + 8.0 * s,
                 chip_rect.y + 4.5 * s,
-                (10.5 * s).max(9.0),
+                chip_font_px,
                 accent_rgb.to_wgpu_rgba(1.0),
                 chip_rect.w - 16.0 * s,
+                Some(Align::Center),
             );
             hits.push(HitRegion {
                 rect: chip_rect,
@@ -1069,16 +1073,19 @@ impl GpuRenderer {
                         fg_colors: Vec<Rgb>,
                         attrs: Vec<CellAttributes>,
                         url_cols: Vec<bool>,
+                        search_hits: Vec<(usize, usize, f32)>,
                         is_pure_ascii: bool,
                     }
 
                     let mut rows_to_draw: Vec<RowSnapshot> = Vec::with_capacity(lines.len());
                     let mut deco_quads: Vec<QuadInstance> = Vec::new();
+                    let mut row_deco_quads: Vec<QuadInstance> = Vec::new();
                     for (row_idx, line) in lines.iter().enumerate() {
                         let y = rect.y + pad_y + row_idx as f32 * cell_h;
                         if y > rect.y + rect.h {
                             break;
                         }
+                        row_deco_quads.clear();
                         let mut run_start: Option<usize> = None;
                         let mut run_rgb = palette.background;
                         let mut row_text = String::with_capacity(line.cells.len());
@@ -1135,14 +1142,15 @@ impl GpuRenderer {
                                 );
                             }
 
-                            // Decoration lines queued to draw strictly above background fills.
+                            // Cell-grid decoration lines (applied in Pass A only for pure ASCII rows;
+                            // shaped/Arabic rows emit glyph-aligned decorations in draw_terminal_row_cached).
                             let cx = rect.x + pad_x + col_idx as f32 * cell_w;
                             let fg_rgba = fg.to_wgpu_rgba(1.0);
                             if cell.hyperlink_id != 0
                                 || cell.attrs.contains(CellAttributes::UNDERLINE)
                             {
                                 push_rect(
-                                    &mut deco_quads,
+                                    &mut row_deco_quads,
                                     cx,
                                     y + cell_h - 2.0 * s,
                                     cell_w + 0.5,
@@ -1155,7 +1163,7 @@ impl GpuRenderer {
                                 );
                             } else if cell.attrs.contains(CellAttributes::DOUBLE_UNDERLINE) {
                                 push_rect(
-                                    &mut deco_quads,
+                                    &mut row_deco_quads,
                                     cx,
                                     y + cell_h - 3.5 * s,
                                     cell_w + 0.5,
@@ -1163,7 +1171,7 @@ impl GpuRenderer {
                                     fg_rgba,
                                 );
                                 push_rect(
-                                    &mut deco_quads,
+                                    &mut row_deco_quads,
                                     cx,
                                     y + cell_h - 1.5 * s,
                                     cell_w + 0.5,
@@ -1173,7 +1181,7 @@ impl GpuRenderer {
                             } else if cell.attrs.contains(CellAttributes::CURLY_UNDERLINE) {
                                 let wave = if col_idx % 2 == 0 { 0.0 } else { 1.5 * s };
                                 push_rect(
-                                    &mut deco_quads,
+                                    &mut row_deco_quads,
                                     cx,
                                     y + cell_h - 2.5 * s + wave * 0.5,
                                     cell_w + 0.5,
@@ -1183,7 +1191,7 @@ impl GpuRenderer {
                             }
                             if cell.attrs.contains(CellAttributes::STRIKETHROUGH) {
                                 push_rect(
-                                    &mut deco_quads,
+                                    &mut row_deco_quads,
                                     cx,
                                     y + cell_h * 0.52,
                                     cell_w + 0.5,
@@ -1222,13 +1230,25 @@ impl GpuRenderer {
                             );
                         }
 
-                        // Highlight search matches
+                        // Collect search matches for this row (drawn at cell grid for pure ASCII,
+                        // and at shaped glyph spans inside draw_terminal_row_cached for mixed/Arabic rows).
+                        let mut search_hits: Vec<(usize, usize, f32)> = Vec::new();
                         for (mi, m) in search_matches.iter().enumerate() {
                             if m.abs_row == abs_top + row_idx {
-                                let mx = rect.x + pad_x + m.col_start as f32 * cell_w;
-                                let mw = m.col_len as f32 * cell_w;
                                 let alpha = if mi == pane.search_idx { 0.65 } else { 0.28 };
-                                push_rect(&mut quads, mx, y, mw, cell_h, [0.96, 0.62, 0.04, alpha]);
+                                search_hits.push((m.col_start, m.col_len, alpha));
+                                if pure_ascii {
+                                    let mx = rect.x + pad_x + m.col_start as f32 * cell_w;
+                                    let mw = m.col_len as f32 * cell_w;
+                                    push_rect(
+                                        &mut quads,
+                                        mx,
+                                        y,
+                                        mw,
+                                        cell_h,
+                                        [0.96, 0.62, 0.04, alpha],
+                                    );
+                                }
                             }
                         }
 
@@ -1255,6 +1275,10 @@ impl GpuRenderer {
                             }
                         }
 
+                        if pure_ascii {
+                            deco_quads.append(&mut row_deco_quads);
+                        }
+
                         rows_to_draw.push(RowSnapshot {
                             row_idx,
                             y,
@@ -1264,6 +1288,7 @@ impl GpuRenderer {
                             fg_colors: row_fg,
                             attrs: row_attrs,
                             url_cols: row_urls,
+                            search_hits,
                             is_pure_ascii: pure_ascii,
                         });
                     }
@@ -1329,6 +1354,7 @@ impl GpuRenderer {
                             &row.fg_colors,
                             &row.attrs,
                             &row.url_cols,
+                            &row.search_hits,
                             row.is_pure_ascii,
                             rect.x + pad_x,
                             row.y,
@@ -1336,6 +1362,8 @@ impl GpuRenderer {
                             rect.w - pad_x * 2.0,
                             fg_rgb,
                             accent_rgb,
+                            danger_rgb,
+                            s,
                             font_sig,
                             ov.cursor_blink_on,
                             ov.settings.enable_arabic_shaping,
@@ -3386,14 +3414,15 @@ impl GpuRenderer {
             5.0 * s,
             bg.to_wgpu_rgba(1.0),
         );
-        self.draw_ui_text(
+        self.draw_ui_text_aligned(
             quads,
             label,
-            rect.x + 10.0 * s,
+            rect.x + 6.0 * s,
             rect.y + (rect.h - 14.0 * s) * 0.5,
             (11.5 * s).max(9.5),
             fg.to_wgpu_rgba(1.0),
-            (rect.w - 16.0 * s).max(16.0),
+            (rect.w - 12.0 * s).max(16.0),
+            Some(Align::Center),
         );
         hits.push(HitRegion { rect, target });
     }
@@ -3631,7 +3660,45 @@ impl GpuRenderer {
         color: [f32; 4],
         max_w: f32,
     ) {
+        self.draw_ui_text_aligned(quads, text, x, y, font_px, color, max_w, None);
+    }
+
+    fn measure_ui_text_width(&mut self, text: &str, font_px: f32) -> f32 {
         let mut buf = TextBuffer::new(&mut self.font_system, Metrics::new(font_px, font_px * 1.35));
+        buf.set_wrap(&mut self.font_system, Wrap::None);
+        buf.set_size(&mut self.font_system, None, None);
+        let family = if contains_rtl_or_bidi_trigger(text) {
+            self.arabic_font_name
+                .as_deref()
+                .map(Family::Name)
+                .unwrap_or(Family::SansSerif)
+        } else {
+            Family::SansSerif
+        };
+        buf.set_text(
+            &mut self.font_system,
+            text,
+            Attrs::new().family(family),
+            Shaping::Advanced,
+        );
+        buf.shape_until_scroll(&mut self.font_system, false);
+        buf.layout_runs().map(|r| r.line_w).fold(0.0_f32, f32::max)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_ui_text_aligned(
+        &mut self,
+        quads: &mut Vec<QuadInstance>,
+        text: &str,
+        x: f32,
+        y: f32,
+        font_px: f32,
+        color: [f32; 4],
+        max_w: f32,
+        align: Option<Align>,
+    ) {
+        let mut buf = TextBuffer::new(&mut self.font_system, Metrics::new(font_px, font_px * 1.35));
+        buf.set_wrap(&mut self.font_system, Wrap::None);
         buf.set_size(
             &mut self.font_system,
             Some(max_w.max(20.0)),
@@ -3651,6 +3718,11 @@ impl GpuRenderer {
             Attrs::new().family(family),
             Shaping::Advanced,
         );
+        if let Some(a) = align {
+            for line in &mut buf.lines {
+                line.set_align(Some(a));
+            }
+        }
         buf.shape_until_scroll(&mut self.font_system, false);
 
         for run in buf.layout_runs() {
@@ -3696,13 +3768,16 @@ impl GpuRenderer {
         fg_colors: &[Rgb],
         attrs: &[CellAttributes],
         url_cols: &[bool],
+        search_hits: &[(usize, usize, f32)],
         is_pure_ascii: bool,
         x: f32,
         y: f32,
         font_px: f32,
-        max_w: f32,
+        _max_w: f32,
         default_fg: Rgb,
         accent_rgb: Rgb,
+        danger_rgb: Rgb,
+        s: f32,
         font_sig: u64,
         blink_on: bool,
         arabic_shaping: bool,
@@ -3720,8 +3795,9 @@ impl GpuRenderer {
             entry.last_tick = self.frame_tick;
             entry.glyphs.clone()
         } else {
+            let trimmed_text = text.trim_end_matches(' ');
             let mut glyphs = Vec::new();
-            let family = if !is_pure_ascii && contains_rtl_or_bidi_trigger(text) {
+            let family = if !is_pure_ascii && contains_rtl_or_bidi_trigger(trimmed_text) {
                 self.arabic_font_name
                     .as_deref()
                     .map(Family::Name)
@@ -3734,34 +3810,33 @@ impl GpuRenderer {
             };
 
             if is_pure_ascii {
-                // Cell-aligned LTR fast path: keeps cursor, selection, box-drawing, and progress bars aligned.
+                // Cell-aligned LTR fast path: disable auto-wrap so cosmic-text emits a single run.
+                // Note: cosmic-text 0.12.1 Shaping::Basic resets `g.start` to 0 at every word boundary,
+                // so we map pure ASCII glyphs sequentially by index (1 glyph == 1 byte == 1 cell).
                 let mut buf = TextBuffer::new(
                     &mut self.font_system,
                     Metrics::new(font_px, self.cell_height),
                 );
-                buf.set_size(
-                    &mut self.font_system,
-                    Some(max_w.max(20.0)),
-                    Some(self.cell_height * 1.5),
-                );
+                buf.set_wrap(&mut self.font_system, Wrap::None);
+                buf.set_size(&mut self.font_system, None, None);
                 buf.set_text(
                     &mut self.font_system,
-                    text,
+                    trimmed_text,
                     Attrs::new().family(family),
                     Shaping::Basic,
                 );
                 buf.shape_until_scroll(&mut self.font_system, false);
+                let mut seq_idx = 0usize;
                 for run in buf.layout_runs() {
                     for g in run.glyphs.iter() {
-                        let cell_col = byte_to_cell
-                            .get(g.start.min(byte_to_cell.len().saturating_sub(1)))
-                            .copied()
-                            .unwrap_or(0);
+                        let cell_col = byte_to_cell.get(seq_idx).copied().unwrap_or(seq_idx);
+                        seq_idx += 1;
                         let phys = g.physical((0.0, run.line_y), 1.0);
                         glyphs.push(CachedGlyph {
                             cache_key: phys.cache_key,
                             rel_x: (cell_col as f32 * self.cell_width).round(),
                             rel_y: phys.y as f32,
+                            width: self.cell_width,
                             cell_col,
                         });
                     }
@@ -3772,11 +3847,8 @@ impl GpuRenderer {
                     &mut self.font_system,
                     Metrics::new(font_px, self.cell_height),
                 );
-                buf.set_size(
-                    &mut self.font_system,
-                    Some(max_w.max(20.0)),
-                    Some(self.cell_height * 1.5),
-                );
+                buf.set_wrap(&mut self.font_system, Wrap::None);
+                buf.set_size(&mut self.font_system, None, None);
                 let shaping = if arabic_shaping {
                     Shaping::Advanced
                 } else {
@@ -3784,15 +3856,16 @@ impl GpuRenderer {
                 };
                 buf.set_text(
                     &mut self.font_system,
-                    text,
+                    trimmed_text,
                     Attrs::new().family(family),
                     shaping,
                 );
                 buf.shape_until_scroll(&mut self.font_system, false);
                 for run in buf.layout_runs() {
-                    for g in run.glyphs.iter() {
+                    for (gi, g) in run.glyphs.iter().enumerate() {
+                        let byte_idx = if arabic_shaping { g.start } else { gi };
                         let cell_col = byte_to_cell
-                            .get(g.start.min(byte_to_cell.len().saturating_sub(1)))
+                            .get(byte_idx.min(byte_to_cell.len().saturating_sub(1)))
                             .copied()
                             .unwrap_or(0);
                         let phys = g.physical((0.0, run.line_y), 1.0);
@@ -3800,6 +3873,7 @@ impl GpuRenderer {
                             cache_key: phys.cache_key,
                             rel_x: phys.x as f32,
                             rel_y: phys.y as f32,
+                            width: g.w.max(0.0),
                             cell_col,
                         });
                     }
@@ -3815,6 +3889,7 @@ impl GpuRenderer {
             glyphs
         };
 
+        let cell_h = self.cell_height;
         for cg in cached_glyphs {
             let cell_attr = attrs
                 .get(cg.cell_col)
@@ -3828,11 +3903,68 @@ impl GpuRenderer {
             } else {
                 1.0
             };
-            let rgb = if url_cols.get(cg.cell_col).copied().unwrap_or(false) {
+            let is_url = url_cols.get(cg.cell_col).copied().unwrap_or(false);
+            let rgb = if is_url {
                 accent_rgb
             } else {
                 fg_colors.get(cg.cell_col).copied().unwrap_or(default_fg)
             };
+            let fg_rgba = rgb.to_wgpu_rgba(alpha);
+
+            if !is_pure_ascii && cg.width > 0.0 {
+                let mut hit_alpha = 0.0_f32;
+                for &(col_start, col_len, a) in search_hits {
+                    if cg.cell_col >= col_start && cg.cell_col < col_start + col_len {
+                        hit_alpha = hit_alpha.max(a);
+                    }
+                }
+                if hit_alpha > 0.0 {
+                    push_rect(
+                        quads,
+                        x + cg.rel_x,
+                        y,
+                        cg.width + 0.6,
+                        cell_h,
+                        [0.96, 0.62, 0.04, hit_alpha],
+                    );
+                }
+
+                let gx = x + cg.rel_x;
+                let gw = cg.width + 0.6;
+                if is_url || cell_attr.contains(CellAttributes::UNDERLINE) {
+                    push_rect(
+                        quads,
+                        gx,
+                        y + cell_h - 2.0 * s,
+                        gw,
+                        (1.2 * s).max(1.0),
+                        if is_url {
+                            accent_rgb.to_wgpu_rgba(0.85)
+                        } else {
+                            fg_rgba
+                        },
+                    );
+                } else if cell_attr.contains(CellAttributes::DOUBLE_UNDERLINE) {
+                    push_rect(quads, gx, y + cell_h - 3.5 * s, gw, 1.0 * s, fg_rgba);
+                    push_rect(quads, gx, y + cell_h - 1.5 * s, gw, 1.0 * s, fg_rgba);
+                } else if cell_attr.contains(CellAttributes::CURLY_UNDERLINE) {
+                    let wave_idx = (cg.rel_x / (4.5 * s).max(3.0)).floor() as i32;
+                    let wave = if wave_idx.rem_euclid(2) == 0 {
+                        0.0
+                    } else {
+                        1.5 * s
+                    };
+                    push_rect(
+                        quads,
+                        gx,
+                        y + cell_h - 2.5 * s + wave * 0.5,
+                        gw,
+                        (1.4 * s).max(1.0),
+                        danger_rgb.to_wgpu_rgba(0.9),
+                    );
+                }
+            }
+
             if let Some(entry) = self.rasterize_glyph(cg.cache_key) {
                 quads.push(QuadInstance {
                     pos: [
@@ -3842,10 +3974,22 @@ impl GpuRenderer {
                     size: [entry.width as f32, entry.height as f32],
                     uv_pos: entry.uv_pos,
                     uv_size: entry.uv_size,
-                    color: rgb.to_wgpu_rgba(alpha),
+                    color: fg_rgba,
                     mode: if entry.is_color { 2.0 } else { 1.0 },
                     radius: 0.0,
                 });
+            }
+
+            if !is_pure_ascii && cg.width > 0.0 && cell_attr.contains(CellAttributes::STRIKETHROUGH)
+            {
+                push_rect(
+                    quads,
+                    x + cg.rel_x,
+                    y + cell_h * 0.52,
+                    cg.width + 0.6,
+                    (1.1 * s).max(1.0),
+                    fg_rgba,
+                );
             }
         }
     }

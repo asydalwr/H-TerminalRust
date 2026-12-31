@@ -321,20 +321,40 @@ impl TerminalBuffer {
         bce_fg: TerminalColor,
         bce_bg: TerminalColor,
     ) {
+        let _ = self.resize_with_cursor(new_cols, new_rows, reflow, bce_fg, bce_bg, 0, 0);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn resize_with_cursor(
+        &mut self,
+        new_cols: usize,
+        new_rows: usize,
+        reflow: bool,
+        bce_fg: TerminalColor,
+        bce_bg: TerminalColor,
+        cursor_row: usize,
+        cursor_col: usize,
+    ) -> (usize, usize) {
         let new_cols = new_cols.max(1);
         let new_rows = new_rows.max(1);
 
         if reflow && new_cols != self.cols {
+            let cursor_abs_row = self.scrollback.len() + cursor_row;
             let mut all_lines: Vec<TerminalLine> = self
                 .scrollback
                 .drain(..)
                 .chain(self.screen.drain(..))
                 .collect();
 
-            // Trim trailing completely blank non-wrapped lines from the bottom so reflow stays crisp.
+            // Trim trailing blank non-wrapped lines below the cursor so reflow stays crisp
+            // while never discarding the line holding the active cursor.
             let mut trailing_blanks = 0usize;
-            for line in all_lines.iter().rev() {
-                if !line.is_wrapped && line.cells.iter().all(TerminalCell::is_empty) {
+            for (rev_i, line) in all_lines.iter().rev().enumerate() {
+                let abs_idx = all_lines.len() - 1 - rev_i;
+                if abs_idx > cursor_abs_row
+                    && !line.is_wrapped
+                    && line.cells.iter().all(TerminalCell::is_empty)
+                {
                     trailing_blanks += 1;
                 } else {
                     break;
@@ -345,24 +365,52 @@ impl TerminalBuffer {
 
             let mut reflowed: Vec<TerminalLine> = Vec::with_capacity(all_lines.len());
             let mut logical_cells: Vec<TerminalCell> = Vec::new();
+            let mut cursor_in_logical: Option<usize> = None;
+            let mut new_cursor_abs: Option<(usize, usize)> = None;
 
-            for line in all_lines {
+            for (abs_idx, line) in all_lines.into_iter().enumerate() {
+                if abs_idx == cursor_abs_row {
+                    cursor_in_logical = Some(logical_cells.len() + cursor_col);
+                }
                 let continued = line.is_wrapped;
                 logical_cells.extend(line.cells);
                 if !continued {
-                    // Trim trailing empty cells on a hard-terminated logical line.
-                    while logical_cells.last().is_some_and(TerminalCell::is_empty) {
+                    let min_len = cursor_in_logical.map(|c| c + 1).unwrap_or(0);
+                    while logical_cells.len() > min_len
+                        && logical_cells.last().is_some_and(TerminalCell::is_empty)
+                    {
                         logical_cells.pop();
                     }
-                    wrap_logical_cells(&mut reflowed, &logical_cells, new_cols, bce_fg, bce_bg);
+                    if let Some(mapped) = wrap_logical_cells(
+                        &mut reflowed,
+                        &logical_cells,
+                        new_cols,
+                        bce_fg,
+                        bce_bg,
+                        cursor_in_logical.take(),
+                    ) {
+                        new_cursor_abs = Some(mapped);
+                    }
                     logical_cells.clear();
                 }
             }
-            if !logical_cells.is_empty() {
-                while logical_cells.last().is_some_and(TerminalCell::is_empty) {
+            if !logical_cells.is_empty() || cursor_in_logical.is_some() {
+                let min_len = cursor_in_logical.map(|c| c + 1).unwrap_or(0);
+                while logical_cells.len() > min_len
+                    && logical_cells.last().is_some_and(TerminalCell::is_empty)
+                {
                     logical_cells.pop();
                 }
-                wrap_logical_cells(&mut reflowed, &logical_cells, new_cols, bce_fg, bce_bg);
+                if let Some(mapped) = wrap_logical_cells(
+                    &mut reflowed,
+                    &logical_cells,
+                    new_cols,
+                    bce_fg,
+                    bce_bg,
+                    cursor_in_logical.take(),
+                ) {
+                    new_cursor_abs = Some(mapped);
+                }
             }
 
             // Ensure at least `new_rows` screen lines exist.
@@ -382,7 +430,13 @@ impl TerminalBuffer {
             self.screen = reflowed;
             self.cols = new_cols;
             self.rows = new_rows;
-            return;
+            if let Some((abs_r, new_c)) = new_cursor_abs {
+                return (
+                    abs_r.saturating_sub(split_at).min(new_rows - 1),
+                    new_c.min(new_cols - 1),
+                );
+            }
+            return (cursor_row.min(new_rows - 1), cursor_col.min(new_cols - 1));
         }
 
         if new_cols != self.cols {
@@ -394,6 +448,7 @@ impl TerminalBuffer {
             }
             self.cols = new_cols;
         }
+        let mut adjusted_cursor_row = cursor_row;
         if new_rows > self.rows {
             let add = new_rows - self.rows;
             for _ in 0..add {
@@ -411,8 +466,13 @@ impl TerminalBuffer {
                     self.scrollback.push_back(top);
                 }
             }
+            adjusted_cursor_row = adjusted_cursor_row.saturating_sub(drop);
         }
         self.rows = new_rows;
+        (
+            adjusted_cursor_row.min(new_rows - 1),
+            cursor_col.min(new_cols - 1),
+        )
     }
 
     pub fn dump_all_logical_text(&self) -> String {
@@ -485,18 +545,24 @@ fn wrap_logical_cells(
     cols: usize,
     bce_fg: TerminalColor,
     bce_bg: TerminalColor,
-) {
+    cursor_offset: Option<usize>,
+) -> Option<(usize, usize)> {
     if cells.is_empty() {
+        let row = out.len();
         out.push(TerminalLine::new(cols, bce_fg, bce_bg));
-        return;
+        return cursor_offset.map(|c| (row, c.min(cols - 1)));
     }
     let mut i = 0usize;
     let mut line = TerminalLine::new(cols, bce_fg, bce_bg);
     let mut col = 0usize;
+    let mut mapped_cursor: Option<(usize, usize)> = None;
 
     while i < cells.len() {
         let cell = &cells[i];
         if cell.is_wide_continuation() {
+            if cursor_offset == Some(i) && mapped_cursor.is_none() {
+                mapped_cursor = Some((out.len(), col.saturating_sub(1)));
+            }
             i += 1;
             continue;
         }
@@ -508,8 +574,14 @@ fn wrap_logical_cells(
             line = TerminalLine::new(cols, bce_fg, bce_bg);
             col = 0;
         }
+        if cursor_offset == Some(i) && mapped_cursor.is_none() {
+            mapped_cursor = Some((out.len(), col));
+        }
         line.cells[col] = cell.clone();
         if w == 2 && col + 1 < cols {
+            if cursor_offset == Some(i + 1) && mapped_cursor.is_none() {
+                mapped_cursor = Some((out.len(), col));
+            }
             line.cells[col + 1] = cells[i + 1].clone();
             i += 2;
         } else {
@@ -517,6 +589,13 @@ fn wrap_logical_cells(
         }
         col += w;
     }
+    if mapped_cursor.is_none() {
+        if let Some(off) = cursor_offset {
+            let extra = off.saturating_sub(cells.len());
+            mapped_cursor = Some((out.len(), (col + extra).min(cols - 1)));
+        }
+    }
     line.mark_dirty();
     out.push(line);
+    mapped_cursor
 }
