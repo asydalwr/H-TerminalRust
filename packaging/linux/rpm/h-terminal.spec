@@ -25,7 +25,7 @@ cargo build --release --locked --bin h-terminal
 %install
 install -Dm755 target/release/h-terminal %{buildroot}%{_bindir}/h-terminal-rust
 install -Dm644 installer/linux/h-terminal-rust.desktop %{buildroot}%{_datadir}/applications/h-terminal-rust.desktop
-install -Dm644 packaging/linux/io.github.hayderfuad.HTerminal.metainfo.xml %{buildroot}%{_datadir}/metainfo/io.github.hayderfuad.HTerminal.metainfo.xml
+install -Dm644 packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml %{buildroot}%{_datadir}/metainfo/io.github.hayderfuad.HTerminalRust.metainfo.xml
 install -Dm644 packaging/linux/h-terminal.1 %{buildroot}%{_mandir}/man1/h-terminal-rust.1
 for sz in 16 32 48 64 128 256; do
   install -Dm644 assets/branding/icons/h-terminal-${sz}.png %{buildroot}%{_datadir}/icons/hicolor/${sz}x${sz}/apps/h-terminal-rust.png
@@ -37,7 +37,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/h-terminal-rust.deskt
 %doc README.md README_AR.md SECURITY.md CHANGELOG.md
 %{_bindir}/h-terminal-rust
 %{_datadir}/applications/h-terminal-rust.desktop
-%{_datadir}/metainfo/io.github.hayderfuad.HTerminal.metainfo.xml
+%{_datadir}/metainfo/io.github.hayderfuad.HTerminalRust.metainfo.xml
 %{_mandir}/man1/h-terminal-rust.1*
 %{_datadir}/icons/hicolor/*/apps/h-terminal-rust.png
 

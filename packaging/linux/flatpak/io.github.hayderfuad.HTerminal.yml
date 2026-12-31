@@ -28,7 +28,7 @@ modules:
       - cargo build --offline --release --bin h-terminal
       - install -Dm755 target/release/h-terminal /app/bin/h-terminal-rust
       - install -Dm644 installer/linux/h-terminal-rust.desktop /app/share/applications/io.github.hayderfuad.HTerminalRust.desktop
-      - install -Dm644 packaging/linux/io.github.hayderfuad.HTerminal.metainfo.xml /app/share/metainfo/io.github.hayderfuad.HTerminalRust.metainfo.xml
+      - install -Dm644 packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml /app/share/metainfo/io.github.hayderfuad.HTerminalRust.metainfo.xml
       - install -Dm644 assets/branding/icons/h-terminal-256.png /app/share/icons/hicolor/256x256/apps/io.github.hayderfuad.HTerminalRust.png
     sources:
       - type: dir

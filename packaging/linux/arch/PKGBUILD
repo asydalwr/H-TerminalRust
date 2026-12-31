@@ -31,7 +31,7 @@ package() {
   cd "H-TerminalRust-${pkgver}"
   install -Dm755 target/release/h-terminal "${pkgdir}/usr/bin/h-terminal-rust"
   install -Dm644 installer/linux/h-terminal-rust.desktop "${pkgdir}/usr/share/applications/h-terminal-rust.desktop"
-  install -Dm644 packaging/linux/io.github.hayderfuad.HTerminal.metainfo.xml "${pkgdir}/usr/share/metainfo/io.github.hayderfuad.HTerminal.metainfo.xml"
+  install -Dm644 packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml "${pkgdir}/usr/share/metainfo/io.github.hayderfuad.HTerminalRust.metainfo.xml"
   install -Dm644 packaging/linux/h-terminal.1 "${pkgdir}/usr/share/man/man1/h-terminal-rust.1"
   for sz in 16 32 48 64 128 256; do
     install -Dm644 "assets/branding/icons/h-terminal-${sz}.png" "${pkgdir}/usr/share/icons/hicolor/${sz}x${sz}/apps/h-terminal-rust.png"

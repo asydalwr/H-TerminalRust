@@ -18,6 +18,10 @@
     </p>
   </description>
   <launchable type="desktop-id">h-terminal-rust.desktop</launchable>
+  <provides>
+    <binary>h-terminal-rust</binary>
+  </provides>
+  <icon type="stock">h-terminal-rust</icon>
   <url type="homepage">https://github.com/asydalwr/H-TerminalRust</url>
   <url type="bugtracker">https://github.com/asydalwr/H-TerminalRust/issues</url>
   <categories>

@@ -40,7 +40,7 @@ jobs:
             pkg-config libxkbcommon-dev libwayland-dev \
             libxcb-shape0-dev libxcb-xfixes0-dev \
             libfontconfig1-dev libfreetype6-dev \
-            desktop-file-utils dpkg-dev curl file
+            desktop-file-utils appstream dpkg-dev curl file
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -60,6 +60,10 @@ jobs:
             exit 1
           fi
           ldd target/release/h-terminal
+      - name: Validate desktop & AppStream metadata
+        run: |
+          desktop-file-validate installer/linux/h-terminal-rust.desktop
+          appstreamcli validate --no-net --explain packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml
       - name: Package Linux tar.gz
         run: |
           mkdir -p dist/tarball/assets/branding/icons
@@ -87,8 +91,7 @@ jobs:
           cp target/release/h-terminal "${PKG_DIR}/usr/bin/h-terminal-rust"
           chmod 755 "${PKG_DIR}/usr/bin/h-terminal-rust"
           cp installer/linux/h-terminal-rust.desktop "${PKG_DIR}/usr/share/applications/h-terminal-rust.desktop"
-          desktop-file-validate "${PKG_DIR}/usr/share/applications/h-terminal-rust.desktop"
-          cp packaging/linux/io.github.hayderfuad.HTerminal.metainfo.xml "${PKG_DIR}/usr/share/metainfo/"
+          cp packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml "${PKG_DIR}/usr/share/metainfo/"
           cp packaging/linux/h-terminal.1 "${PKG_DIR}/usr/share/man/man1/h-terminal-rust.1"
           gzip -9n "${PKG_DIR}/usr/share/man/man1/h-terminal-rust.1"
 
@@ -124,7 +127,8 @@ jobs:
           chmod 755 "${APPDIR}/usr/bin/h-terminal-rust"
           cp installer/linux/h-terminal-rust.desktop "${APPDIR}/h-terminal-rust.desktop"
           cp installer/linux/h-terminal-rust.desktop "${APPDIR}/usr/share/applications/h-terminal-rust.desktop"
-          cp packaging/linux/io.github.hayderfuad.HTerminal.metainfo.xml "${APPDIR}/usr/share/metainfo/"
+          # Place AppStream file under the desktop basename expected by appimagetool.
+          cp packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml "${APPDIR}/usr/share/metainfo/h-terminal-rust.appdata.xml"
           cp assets/branding/icons/h-terminal-256.png "${APPDIR}/h-terminal-rust.png"
           cp assets/branding/icons/h-terminal-256.png "${APPDIR}/usr/share/icons/hicolor/256x256/apps/h-terminal-rust.png"
           ln -sf h-terminal-rust.png "${APPDIR}/.DirIcon"
@@ -147,8 +151,84 @@ jobs:
           name: linux-release-assets
           path: |
             dist/H-TerminalRust-*-linux-x86_64.tar.gz
-            dist/H-TerminalRust-*.deb
-            dist/H-TerminalRust-*.AppImage
+            dist/H-TerminalRust-*-linux-x86_64.deb
+            dist/H-TerminalRust-*-linux-x86_64.AppImage
+
+  test-and-build-linux-arm64:
+    name: Linux ARM64 (Test, DEB, tar.gz)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux ARM64 GUI & packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libxkbcommon-dev libwayland-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev \
+            libfontconfig1-dev libfreetype6-dev \
+            desktop-file-utils appstream dpkg-dev file
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run strict Clippy lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run workspace & Arabic regression tests
+        run: cargo test --workspace
+      - name: Build release binary
+        run: cargo build --release --bin h-terminal
+      - name: Verify zero .NET runtime dependency
+        run: |
+          if ldd target/release/h-terminal | grep -iE 'dotnet|coreclr|hostfxr|mono'; then
+            echo "ERROR: Unexpected managed runtime linkage detected" >&2
+            exit 1
+          fi
+          file target/release/h-terminal
+          ldd target/release/h-terminal
+      - name: Package Linux ARM64 tar.gz and .deb
+        run: |
+          mkdir -p dist/tarball/assets/branding/icons
+          cp target/release/h-terminal dist/tarball/h-terminal-rust
+          cp assets/branding/icons/h-terminal-256.png dist/tarball/assets/branding/icons/
+          cp README.md README_AR.md LICENSE SECURITY.md CHANGELOG.md THIRD_PARTY_NOTICES.md dist/tarball/
+          tar -czf "dist/H-TerminalRust-${APP_VERSION}-linux-aarch64.tar.gz" -C dist/tarball .
+
+          PKG_DIR="dist/deb/h-terminal-rust_${APP_VERSION}_arm64"
+          mkdir -p "${PKG_DIR}/DEBIAN" \
+                   "${PKG_DIR}/usr/bin" \
+                   "${PKG_DIR}/usr/share/applications" \
+                   "${PKG_DIR}/usr/share/metainfo" \
+                   "${PKG_DIR}/usr/share/man/man1" \
+                   "${PKG_DIR}/usr/share/icons/hicolor/256x256/apps" \
+                   "${PKG_DIR}/usr/share/doc/h-terminal-rust"
+          cp target/release/h-terminal "${PKG_DIR}/usr/bin/h-terminal-rust"
+          chmod 755 "${PKG_DIR}/usr/bin/h-terminal-rust"
+          cp installer/linux/h-terminal-rust.desktop "${PKG_DIR}/usr/share/applications/h-terminal-rust.desktop"
+          cp packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml "${PKG_DIR}/usr/share/metainfo/"
+          cp packaging/linux/h-terminal.1 "${PKG_DIR}/usr/share/man/man1/h-terminal-rust.1"
+          gzip -9n "${PKG_DIR}/usr/share/man/man1/h-terminal-rust.1"
+          cp assets/branding/icons/h-terminal-256.png "${PKG_DIR}/usr/share/icons/hicolor/256x256/apps/h-terminal-rust.png"
+          cp README.md README_AR.md LICENSE SECURITY.md CHANGELOG.md THIRD_PARTY_NOTICES.md "${PKG_DIR}/usr/share/doc/h-terminal-rust/"
+          cat > "${PKG_DIR}/DEBIAN/control" <<EOF
+          Package: h-terminal-rust
+          Version: ${APP_VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: arm64
+          Maintainer: Hayder Fuad <https://github.com/asydalwr/H-TerminalRust>
+          Depends: libc6, libfontconfig1, libfreetype6, libxkbcommon0
+          Description: Arabic-first GPU-accelerated terminal emulator written in Rust
+           H-TerminalRust is a memory-safe, pure Rust terminal emulator built
+           with winit, wgpu, cosmic-text, and portable-pty with full Arabic/BiDi support.
+          EOF
+          dpkg-deb --build --root-owner-group "${PKG_DIR}" "dist/H-TerminalRust-${APP_VERSION}-linux-aarch64.deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-arm64-release-assets
+          path: |
+            dist/H-TerminalRust-*-linux-aarch64.tar.gz
+            dist/H-TerminalRust-*-linux-aarch64.deb
 
   test-and-build-windows:
     name: Windows x64 (Fmt, Clippy, Test, EXE, ZIP, Setup)
@@ -177,6 +257,18 @@ jobs:
           Copy-Item README.md, README_AR.md, LICENSE, SECURITY.md, CHANGELOG.md, THIRD_PARTY_NOTICES.md dist/portable/
           Copy-Item assets/branding/icons/h-terminal-256.png dist/portable/assets/branding/icons/
           Compress-Archive -Path dist/portable/* -DestinationPath "dist/H-TerminalRust-${env:APP_VERSION}-windows-x86_64.zip" -Force
+      - name: Verify PE subsystem and zero .NET runtime references
+        shell: pwsh
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes("dist/H-TerminalRust.exe")
+          $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3C)
+          $subsystem = [System.BitConverter]::ToUInt16($bytes, $peOffset + 0x5C)
+          Write-Host "PE Subsystem: $subsystem (2 = IMAGE_SUBSYSTEM_WINDOWS_GUI, 3 = CUI)"
+          if ($subsystem -ne 2) { throw "Expected Windows GUI subsystem (2), got $subsystem" }
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes).ToLowerInvariant()
+          foreach ($tok in @("mscoree.dll", "coreclr.dll", "hostfxr.dll", "clrjit.dll")) {
+            if ($text.Contains($tok)) { throw "Unexpected managed runtime reference: $tok" }
+          }
       - name: Ensure Inno Setup 6 is installed
         shell: pwsh
         run: |
@@ -200,10 +292,58 @@ jobs:
             dist/H-TerminalRustSetup.exe
             dist/H-TerminalRust-*-windows-x86_64.zip
 
+  test-and-build-windows-arm64:
+    name: Windows ARM64 (Clippy, Test, EXE, ZIP)
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run strict Clippy lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run workspace & Arabic regression tests
+        run: cargo test --workspace
+      - name: Build release binary
+        run: cargo build --release --bin h-terminal
+      - name: Stage portable ARM64 EXE and ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/portable-arm64/assets/branding/icons | Out-Null
+          Copy-Item target/release/h-terminal.exe dist/H-TerminalRust-arm64.exe
+          Copy-Item target/release/h-terminal.exe dist/portable-arm64/H-TerminalRust.exe
+          Copy-Item README.md, README_AR.md, LICENSE, SECURITY.md, CHANGELOG.md, THIRD_PARTY_NOTICES.md dist/portable-arm64/
+          Copy-Item assets/branding/icons/h-terminal-256.png dist/portable-arm64/assets/branding/icons/
+          Compress-Archive -Path dist/portable-arm64/* -DestinationPath "dist/H-TerminalRust-${env:APP_VERSION}-windows-arm64.zip" -Force
+          $bytes = [System.IO.File]::ReadAllBytes("dist/H-TerminalRust-arm64.exe")
+          $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3C)
+          $machine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          $subsystem = [System.BitConverter]::ToUInt16($bytes, $peOffset + 0x5C)
+          Write-Host "PE Machine: 0x$($machine.ToString('X')) (0xAA64 = ARM64), Subsystem: $subsystem"
+          if ($machine -ne 0xAA64) { throw "Expected Windows ARM64 PE machine (0xAA64), got 0x$($machine.ToString('X'))" }
+          if ($subsystem -ne 2) { throw "Expected Windows GUI subsystem (2), got $subsystem" }
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes).ToLowerInvariant()
+          foreach ($tok in @("mscoree.dll", "coreclr.dll", "hostfxr.dll", "clrjit.dll")) {
+            if ($text.Contains($tok)) { throw "Unexpected managed runtime reference: $tok" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-release-assets
+          path: |
+            dist/H-TerminalRust-arm64.exe
+            dist/H-TerminalRust-*-windows-arm64.zip
+
   publish-release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [security-audit, test-and-build-linux, test-and-build-windows]
+    needs:
+      - security-audit
+      - test-and-build-linux
+      - test-and-build-linux-arm64
+      - test-and-build-windows
+      - test-and-build-windows-arm64
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -223,8 +363,11 @@ jobs:
           files: |
             artifacts/H-TerminalRustSetup.exe
             artifacts/H-TerminalRust.exe
+            artifacts/H-TerminalRust-arm64.exe
             artifacts/H-TerminalRust-*-windows-x86_64.zip
+            artifacts/H-TerminalRust-*-windows-arm64.zip
             artifacts/H-TerminalRust-*.deb
             artifacts/H-TerminalRust-*.AppImage
             artifacts/H-TerminalRust-*-linux-x86_64.tar.gz
+            artifacts/H-TerminalRust-*-linux-aarch64.tar.gz
             artifacts/SHA256SUMS.txt
