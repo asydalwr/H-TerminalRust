@@ -6,8 +6,9 @@
 **الفرع المستهدف:** `main` (`49f5d840c1f3357e00b9d37fe37bf9bc0cabfeb0` — لم يُعدَّل، ووسم `v3.0.0` سليم)
 **وسم `v3.1.0`:** غير موجود (مؤجّل لحين مراجعة الكود والاختبارات اليدوية وموافقة المالك)
 **الالتزام البرمجي المحقّق:** `33c2478d21513345c69820f512e2578b778ebcae` (`33c2478`)
-**التزام التوثيق السابق:** `eaaf26af5cd66994d6d3b7860a8b29e53fc0e610` (`eaaf26a`)
-**نوع طلب الدمج:** **Draft Pull Request** (للمراجعة والتجربة اليدوية فقط — ليس اعتماداً للدمج أو الإصدار المستقر)
+**رأس PR المُتحقَّق منه عبر CI:** `c55e57f33a810a07a85be65f13deb10469e0fd23` (`c55e57f`)
+**طلب الدمج:** [PR #1 (Draft)](https://github.com/asydalwr/H-TerminalRust/pull/1) — للمراجعة والتجربة اليدوية فقط (ليس اعتماداً للدمج أو الإصدار المستقر)
+**تشغيل PR CI:** [53082440006](https://github.com/asydalwr/H-TerminalRust/actions/runs/53082440006) (`pull_request` — **SUCCESS** لجميع الوظائف الخمس؛ `Publish GitHub Release` بحالة `SKIPPED`)
 
 ---
 
@@ -33,23 +34,30 @@
 | `hterminal-plugins` | إضافات JSON تعريفية (API v1، حد 64 KB، رفض الروابط الرمزية وESC الخام، صلاحيات صريحة، وقائمة سماح SHA-256) |
 | `hterminal-app` | الواجهة الرسومية بـ`winit` + `wgpu` + `cosmic-text` (تبويبات، تقسيم، لوحة أوامر ثنائية اللغة، إعدادات، بحث، `windows_subsystem = "windows"` في `release`، `WM_CLASS` على Linux) |
 
-## 3. نتائج الاختبارات والمنصات (التشغيلان الأخيران)
+## 3. نتائج الاختبارات والمنصات
 
-- **تشغيل الكود النهائي [53046918325](https://github.com/asydalwr/H-TerminalRust/actions/runs/53046918325)** (`33c2478`): **PASS** لجميع الوظائف الخمس (`Publish GitHub Release` متخطّى).
-- **تشغيل التوثيق النهائي [53047961882](https://github.com/asydalwr/H-TerminalRust/actions/runs/53047961882)** (`eaaf26a`): **PASS** لجميع الوظائف الخمس (`Publish GitHub Release` متخطّى).
+- **تشغيل PR #1 (`pull_request` على `c55e57f`): [53082440006](https://github.com/asydalwr/H-TerminalRust/actions/runs/53082440006)** — **SUCCESS** لجميع الوظائف الخمس (`Publish GitHub Release`: `SKIPPED`):
+  - `Security Audit (Cargo.lock)` (`164375128402`): **`SUCCESS`** (`2m15s`)
+  - `Linux x64` (`164375128436`): **`SUCCESS`** (`2m13s`)
+  - `Linux ARM64` (`164375128504`): **`SUCCESS`** (`2m36s`)
+  - `Windows x64` (`164375128245`): **`SUCCESS`** (`4m30s`)
+  - `Windows ARM64` (`164375128416`): **`SUCCESS`** (`6m14s`)
+  - `Publish GitHub Release` (`164377289048`): **`SKIPPED`** (لا يوجد وسم `v*`)
+- **التشغيل المرافق (`push` على `c55e57f`): [53082436428](https://github.com/asydalwr/H-TerminalRust/actions/runs/53082436428)** — **SUCCESS** لجميع الوظائف الخمس (`Publish GitHub Release`: `SKIPPED`).
+- **التشغيلان السابقان (تاريخي):** [53046918325](https://github.com/asydalwr/H-TerminalRust/actions/runs/53046918325) (`33c2478`) و[53047961882](https://github.com/asydalwr/H-TerminalRust/actions/runs/53047961882) (`eaaf26a`) — **SUCCESS**.
 
 | المنصة | `fmt` / `clippy -D warnings` | `cargo test --workspace` | مصفوفة العربية (`arabic_matrix`) | فحص `.NET` / PE | الحالة |
 | --- | --- | --- | --- | --- | --- |
-| Linux `x86_64` (`ubuntu-latest`) | PASS | **60 passed, 0 failed, 1 ignored** | **20/20 PASS** | `ldd` نظيف (`DOTNET_FOUND=0`) | **PASS** |
-| Linux `ARM64` (`ubuntu-24.04-arm`) | PASS (`clippy`) | **60 passed, 0 failed, 1 ignored** | **20/20 PASS** | `ldd` نظيف | **PASS** |
-| Windows `x86_64` (`windows-latest`) | PASS | **59 passed, 0 failed, 1 ignored** (مع `windows_conpty_discovery_and_lifecycle`) | **20/20 PASS** | PE32+ `0x8664`، **Subsystem `2` (GUI)**، صفر DLLs مُدارة | **PASS** |
-| Windows `ARM64` (`windows-11-arm`) | PASS (`clippy`) | **59 passed, 0 failed, 1 ignored** (مع `windows_conpty_discovery_and_lifecycle`) | **20/20 PASS** | PE32+ `0xAA64`، **Subsystem `2` (GUI)**، صفر DLLs مُدارة | **PASS** |
+| Linux `x86_64` (`ubuntu-latest`) | PASS | **60 passed, 0 failed, 1 ignored** | **20/20 PASS** | `ldd` نظيف (`DOTNET_FOUND=0`) | **SUCCESS** |
+| Linux `ARM64` (`ubuntu-24.04-arm`) | PASS (`clippy`) | **60 passed, 0 failed, 1 ignored** | **20/20 PASS** | `ldd` نظيف | **SUCCESS** |
+| Windows `x86_64` (`windows-latest`) | PASS | **59 passed, 0 failed, 1 ignored** (مع `windows_conpty_discovery_and_lifecycle`) | **20/20 PASS** | PE32+ `0x8664`، **Subsystem `2` (GUI)**، صفر DLLs مُدارة | **SUCCESS** |
+| Windows `ARM64` (`windows-11-arm`) | PASS (`clippy`) | **59 passed, 0 failed, 1 ignored** (مع `windows_conpty_discovery_and_lifecycle`) | **20/20 PASS** | PE32+ `0xAA64`، **Subsystem `2` (GUI)**، صفر DLLs مُدارة | **SUCCESS** |
 
 *(ملحوظة: اختبار `perf_bench` هو الاختبار الواحد المتجاهَل افتراضياً، وقد شُغِّل محلياً في وضع `release`.)*
 
 ## 4. نتائج الأمن
 
-- **`rustsec/audit-check@v2` (Job `164259688818` و`164263092345`):** **PASS** — **`0` ثغرات أمنية** (`advisory-count = 1,720`، `dependency-count = 410`، `last-commit = 2c08579b19db877c22036ec4984dbabc8351daa2`).
+- **`rustsec/audit-check@v2` (PR #1 Job `164375128402`):** **SUCCESS** — **`0` ثغرات أمنية** (`advisory-count = 1,722`، `dependency-count = 410`، `last-commit = 1b4cf146bd6414dab203c41c203a025b7bf3ed59`، `last-updated = 2027-01-01T01:46:21+01:00`، `8` تحذيرات `unmaintained` غير مانعة). *(التشغيلان السابقان `164259688818` و`164263092345` سجّلا `1,720` تحذيراً على `2c08579b` و`0` ثغرات أيضاً.)*
 - **فحص الحزم المسحوبة (`yanked`) في `Cargo.lock` الخاص بالمشروع:** `0` حزم مسحوبة من أصل `403` حزم مسجّلة على `index.crates.io` (`pin-project-lite 0.2.19`، `serde* 1.0.230`).
 - **عزل `unsafe`:** محصور 100% في `hterminal-platform` (`linux.rs` سطرا `320`, `341`؛ `windows.rs` أسطر `86`, `89`, `128`, `183`, `186`, `202`, `241`, `405`, `445`, `512`).
 - **حماية المدخلات والمثبت:** `PrivilegesRequired=lowest` في `installer/H-TerminalRust.iss`، رفض `OSC 52`، قائمة سماح `http/https` لـ`OSC 8`، حارس اللصق الثنائي اللغة، حظر الروابط الرمزية في الإضافات/الإعدادات/الجلسات، وعدم وجود قياسات عن بُعد (`telemetry_enabled = false`).
@@ -81,6 +89,12 @@
 > **توضيح جوهري:** التشغيل عبر **`Xvfb` + `Lavapipe` لا يعادل اختبار جلسة Wayland حقيقية أو بطاقة رسومية حقيقية (GPU) أو أسلوب إدخال IME أو سطح مكتب Windows**. هذه تبقى اختبارات يدوية مطلوبة قبل اعتماد الإصدار المستقر.
 
 ## 7. روابط وملفات Artifacts (`SHA-256`)
+
+### تشغيل PR #1: [`53082440006`](https://github.com/asydalwr/H-TerminalRust/actions/runs/53082440006) (`c55e57f`, `pull_request`)
+- `linux-release-assets`: [`18378198325`](https://github.com/asydalwr/H-TerminalRust/actions/runs/53082440006/artifacts/18378198325) (`14,991,301 B`)
+- `linux-arm64-release-assets`: [`18377634517`](https://github.com/asydalwr/H-TerminalRust/actions/runs/53082440006/artifacts/18377634517) (`9,062,345 B`)
+- `windows-release-assets`: [`18378627457`](https://github.com/asydalwr/H-TerminalRust/actions/runs/53082440006/artifacts/18378627457) (`14,001,414 B`)
+- `windows-arm64-release-assets`: [`18379595048`](https://github.com/asydalwr/H-TerminalRust/actions/runs/53082440006/artifacts/18379595048) (`8,754,132 B`)
 
 ### التشغيل البرمجي المحقّق: [`53046918325`](https://github.com/asydalwr/H-TerminalRust/actions/runs/53046918325) (`33c2478`)
 - `linux-release-assets`: [`18362994784`](https://github.com/asydalwr/H-TerminalRust/actions/runs/53046918325/artifacts/18362994784) (`14,990,477 B`)
