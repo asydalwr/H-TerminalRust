@@ -1,0 +1,35 @@
+# Flatpak manifest template for H-TerminalRust (pure Rust — zero .NET SDK dependency).
+# NOTE: Replace git commit/tag and vendor Cargo sources with flatpak-cargo-generator before Flathub submission.
+app-id: io.github.hayderfuad.HTerminalRust
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: h-terminal-rust
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --talk-name=org.freedesktop.Flatpak
+  - --filesystem=home
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/h-terminal-rust/cargo
+
+modules:
+  - name: h-terminal-rust
+    buildsystem: simple
+    build-commands:
+      - cargo build --offline --release --bin h-terminal
+      - install -Dm755 target/release/h-terminal /app/bin/h-terminal-rust
+      - install -Dm644 installer/linux/h-terminal-rust.desktop /app/share/applications/io.github.hayderfuad.HTerminalRust.desktop
+      - install -Dm644 packaging/linux/io.github.hayderfuad.HTerminalRust.metainfo.xml /app/share/metainfo/io.github.hayderfuad.HTerminalRust.metainfo.xml
+      - install -Dm644 assets/branding/icons/h-terminal-256.png /app/share/icons/hicolor/256x256/apps/io.github.hayderfuad.HTerminalRust.png
+    sources:
+      - type: dir
+        path: ../../..

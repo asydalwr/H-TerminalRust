@@ -14,6 +14,8 @@ impl CellAttributes {
     pub const HIDDEN: u16 = 1 << 6;
     pub const STRIKETHROUGH: u16 = 1 << 7;
     pub const WIDE_CONTINUATION: u16 = 1 << 8;
+    pub const DOUBLE_UNDERLINE: u16 = 1 << 9;
+    pub const CURLY_UNDERLINE: u16 = 1 << 10;
 
     #[inline]
     pub fn contains(self, flag: u16) -> bool {
@@ -34,7 +36,7 @@ impl CellAttributes {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalCell {
     pub ch: char,
-    /// Optional combining marks (Arabic diacritics, accents) capped at 32 chars.
+    /// Optional combining marks (Arabic diacritics, variation selectors, ZWJ sequences) capped at 32 chars.
     pub combining: String,
     pub fg: TerminalColor,
     pub bg: TerminalColor,
@@ -79,7 +81,12 @@ impl TerminalCell {
 
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.ch == ' ' && self.combining.is_empty() && !self.is_wide_continuation()
+        self.ch == ' '
+            && self.combining.is_empty()
+            && self.attrs == CellAttributes::NONE
+            && self.fg == TerminalColor::DEFAULT
+            && self.bg == TerminalColor::DEFAULT
+            && self.hyperlink_id == 0
     }
 
     pub fn push_combining(&mut self, mark: char) {

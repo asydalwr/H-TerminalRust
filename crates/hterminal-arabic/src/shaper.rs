@@ -33,6 +33,23 @@ impl GlyphForms {
     }
 }
 
+/// Shaped visual glyph paired with its originating logical char span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShapedGlyph {
+    pub visual_text: String,
+    pub logical_start: usize,
+    pub logical_len: usize,
+    pub is_ligature: bool,
+}
+
+/// Result of contextual shaping preserving original logical text immutably.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShapedArabicResult {
+    pub logical_text: String,
+    pub shaped_text: String,
+    pub glyphs: Vec<ShapedGlyph>,
+}
+
 fn lookup_forms(ch: char) -> Option<GlyphForms> {
     use GlyphForms as G;
     let forms = match ch {
@@ -74,29 +91,31 @@ fn lookup_forms(ch: char) -> Option<GlyphForms> {
         '\u{0648}' => G::right('\u{FEED}', '\u{FEEE}'), // Waw
         '\u{0649}' => G::right('\u{FEEF}', '\u{FEF0}'), // Alef Maksura
         '\u{064A}' => G::dual('\u{FEF1}', '\u{FEF2}', '\u{FEF3}', '\u{FEF4}'), // Yeh
-        // Persian / Urdu / Kurdish / Extended Arabic
+        // Persian / Urdu / Maghrebi / Kurdish / Extended Arabic
         '\u{0671}' => G::right('\u{FB50}', '\u{FB51}'), // Alef Wasla
-        '\u{0679}' => G::dual('\u{FB66}', '\u{FB67}', '\u{FB68}', '\u{FB69}'), // Tteh (ٹ)
-        '\u{067E}' => G::dual('\u{FB56}', '\u{FB57}', '\u{FB58}', '\u{FB59}'), // Peh (پ)
-        '\u{0686}' => G::dual('\u{FB7A}', '\u{FB7B}', '\u{FB7C}', '\u{FB7D}'), // Tcheh (چ)
-        '\u{0688}' => G::right('\u{FB88}', '\u{FB89}'), // Ddal (ڈ)
-        '\u{0691}' => G::right('\u{FB8C}', '\u{FB8D}'), // Rreh (ڑ)
-        '\u{0698}' => G::right('\u{FB8A}', '\u{FB8B}'), // Jeh (ژ)
-        '\u{06A4}' => G::dual('\u{FB6A}', '\u{FB6B}', '\u{FB6C}', '\u{FB6D}'), // Veh (ڤ)
-        '\u{06A9}' => G::dual('\u{FB8E}', '\u{FB8F}', '\u{FB90}', '\u{FB91}'), // Keheh (ک)
-        '\u{06AD}' => G::dual('\u{FBD3}', '\u{FBD4}', '\u{FBD5}', '\u{FBD6}'), // Ng (ڭ)
-        '\u{06AF}' => G::dual('\u{FB92}', '\u{FB93}', '\u{FB94}', '\u{FB95}'), // Gaf (گ)
-        '\u{06BA}' => G::right('\u{FB9E}', '\u{FB9F}'), // Noon Ghunna (ں)
-        '\u{06BB}' => G::dual('\u{FBA0}', '\u{FBA1}', '\u{FBA2}', '\u{FBA3}'), // Rnoon (ڻ)
-        '\u{06BE}' => G::dual('\u{FBAA}', '\u{FBAB}', '\u{FBAC}', '\u{FBAD}'), // Heh Doachashmee (ھ)
-        '\u{06C0}' => G::right('\u{FBA4}', '\u{FBA5}'), // Heh with Yeh Above (ۀ)
-        '\u{06C1}' => G::dual('\u{FBA6}', '\u{FBA7}', '\u{FBA8}', '\u{FBA9}'), // Heh Goal (ہ)
-        '\u{06C3}' => G::right('\u{FBA4}', '\u{FBA5}'), // Teh Marbuta Goal (ۃ)
-        '\u{06C6}' => G::right('\u{FBD9}', '\u{FBDA}'), // Oe (ۆ)
-        '\u{06CC}' => G::dual('\u{FBFC}', '\u{FBFD}', '\u{FBFE}', '\u{FBFF}'), // Farsi Yeh (ی)
-        '\u{06D0}' => G::dual('\u{FBE4}', '\u{FBE5}', '\u{FBE6}', '\u{FBE7}'), // E (ې)
-        '\u{06D2}' => G::right('\u{FBAE}', '\u{FBAF}'), // Yeh Barree (ے)
-        '\u{06D5}' => G::right('\u{06D5}', '\u{06D5}'), // Ae (ە, Kurdish)
+        '\u{0679}' => G::dual('\u{FB66}', '\u{FB67}', '\u{FB68}', '\u{FB69}'), // Tteh
+        '\u{067E}' => G::dual('\u{FB56}', '\u{FB57}', '\u{FB58}', '\u{FB59}'), // Peh
+        '\u{0686}' => G::dual('\u{FB7A}', '\u{FB7B}', '\u{FB7C}', '\u{FB7D}'), // Tcheh
+        '\u{0688}' => G::right('\u{FB88}', '\u{FB89}'), // Ddal
+        '\u{0691}' => G::right('\u{FB8C}', '\u{FB8D}'), // Rreh
+        '\u{0698}' => G::right('\u{FB8A}', '\u{FB8B}'), // Jeh
+        '\u{06A4}' => G::dual('\u{FB6A}', '\u{FB6B}', '\u{FB6C}', '\u{FB6D}'), // Veh
+        '\u{06A8}' => G::dual('\u{06A8}', '\u{06A8}', '\u{06A8}', '\u{06A8}'), // Maghrebi Qaf
+        '\u{06A9}' => G::dual('\u{FB8E}', '\u{FB8F}', '\u{FB90}', '\u{FB91}'), // Keheh
+        '\u{06AD}' => G::dual('\u{FBD3}', '\u{FBD4}', '\u{FBD5}', '\u{FBD6}'), // Ng
+        '\u{06AF}' => G::dual('\u{FB92}', '\u{FB93}', '\u{FB94}', '\u{FB95}'), // Gaf
+        '\u{06BA}' => G::right('\u{FB9E}', '\u{FB9F}'), // Noon Ghunna
+        '\u{06BB}' => G::dual('\u{FBA0}', '\u{FBA1}', '\u{FBA2}', '\u{FBA3}'), // Rnoon
+        '\u{06BE}' => G::dual('\u{FBAA}', '\u{FBAB}', '\u{FBAC}', '\u{FBAD}'), // Heh Doachashmee
+        '\u{06C0}' => G::right('\u{FBA4}', '\u{FBA5}'), // Heh with Yeh Above
+        '\u{06C1}' => G::dual('\u{FBA6}', '\u{FBA7}', '\u{FBA8}', '\u{FBA9}'), // Heh Goal
+        // U+06C3 (Teh Marbuta Goal) has no Presentation Forms-A codepoint; keep base char for OpenType GSUB.
+        '\u{06C3}' => G::right('\u{06C3}', '\u{06C3}'),
+        '\u{06C6}' => G::right('\u{FBD9}', '\u{FBDA}'), // Oe
+        '\u{06CC}' => G::dual('\u{FBFC}', '\u{FBFD}', '\u{FBFE}', '\u{FBFF}'), // Farsi Yeh
+        '\u{06D0}' => G::dual('\u{FBE4}', '\u{FBE5}', '\u{FBE6}', '\u{FBE7}'), // E
+        '\u{06D2}' => G::right('\u{FBAE}', '\u{FBAF}'), // Yeh Barree
+        '\u{06D5}' => G::right('\u{06D5}', '\u{06D5}'), // Kurdish Ae
         _ => return None,
     };
     Some(forms)
@@ -112,17 +131,21 @@ fn lam_alef_ligature(alef: char, join_prev: bool) -> Option<char> {
     }
 }
 
-/// Performs O(N) contextual Arabic shaping with Lam-Alef ligatures while preserving diacritics.
-/// Note: `cosmic-text` already performs full OpenType HarfBuzz/rustybuzz shaping during GPU rendering;
-/// this shaper is provided for fallback paths, logical-to-presentation inspection, and parity tests.
-pub fn shape_arabic(input: &str) -> String {
+/// Performs O(N) contextual Arabic shaping with Lam-Alef ligatures, preserving diacritics
+/// and returning exact logical-to-shaped glyph span mappings.
+pub fn shape_arabic_detailed(input: &str) -> ShapedArabicResult {
     if input.is_empty() {
-        return String::new();
+        return ShapedArabicResult {
+            logical_text: String::new(),
+            shaped_text: String::new(),
+            glyphs: Vec::new(),
+        };
     }
 
     let chars: Vec<char> = input.chars().collect();
     let len = chars.len();
     let mut out = String::with_capacity(input.len());
+    let mut glyphs: Vec<ShapedGlyph> = Vec::with_capacity(len);
 
     // Precompute next non-diacritic index for each position (O(N)).
     let mut next_base = vec![None; len];
@@ -140,9 +163,15 @@ pub fn shape_arabic(input: &str) -> String {
         let ch = chars[i];
 
         if ch == '\u{200C}' {
-            // ZWNJ breaks joining without emitting visible text.
+            // ZWNJ breaks joining.
             prev_joinable = false;
             out.push(ch);
+            glyphs.push(ShapedGlyph {
+                visual_text: ch.to_string(),
+                logical_start: i,
+                logical_len: 1,
+                is_ligature: false,
+            });
             i += 1;
             continue;
         }
@@ -150,12 +179,29 @@ pub fn shape_arabic(input: &str) -> String {
             // ZWJ forces joining context.
             prev_joinable = true;
             out.push(ch);
+            glyphs.push(ShapedGlyph {
+                visual_text: ch.to_string(),
+                logical_start: i,
+                logical_len: 1,
+                is_ligature: false,
+            });
             i += 1;
             continue;
         }
 
         if is_arabic_diacritic(ch) {
             out.push(ch);
+            if let Some(prev) = glyphs.last_mut() {
+                prev.visual_text.push(ch);
+                prev.logical_len += 1;
+            } else {
+                glyphs.push(ShapedGlyph {
+                    visual_text: ch.to_string(),
+                    logical_start: i,
+                    logical_len: 1,
+                    is_ligature: false,
+                });
+            }
             i += 1;
             continue;
         }
@@ -164,10 +210,18 @@ pub fn shape_arabic(input: &str) -> String {
         if ch == '\u{0644}' {
             if let Some(next_idx) = next_base[i] {
                 if let Some(lig) = lam_alef_ligature(chars[next_idx], prev_joinable) {
-                    out.push(lig);
+                    let mut visual = String::new();
+                    visual.push(lig);
                     for &d in &chars[(i + 1)..next_idx] {
-                        out.push(d);
+                        visual.push(d);
                     }
+                    out.push_str(&visual);
+                    glyphs.push(ShapedGlyph {
+                        visual_text: visual,
+                        logical_start: i,
+                        logical_len: (next_idx - i) + 1,
+                        is_ligature: true,
+                    });
                     prev_joinable = false;
                     i = next_idx + 1;
                     continue;
@@ -188,14 +242,36 @@ pub fn shape_arabic(input: &str) -> String {
                 (false, false) => forms.isolated,
             };
             out.push(shaped);
+            glyphs.push(ShapedGlyph {
+                visual_text: shaped.to_string(),
+                logical_start: i,
+                logical_len: 1,
+                is_ligature: false,
+            });
             prev_joinable = forms.can_join_next();
         } else {
             out.push(ch);
+            glyphs.push(ShapedGlyph {
+                visual_text: ch.to_string(),
+                logical_start: i,
+                logical_len: 1,
+                is_ligature: false,
+            });
             prev_joinable = false;
         }
 
         i += 1;
     }
 
-    out
+    ShapedArabicResult {
+        logical_text: input.to_string(),
+        shaped_text: out,
+        glyphs,
+    }
+}
+
+/// Convenience wrapper returning only the shaped string.
+/// Note: GPU rendering uses `cosmic-text` (HarfBuzz/`rustybuzz`) for full OpenType GSUB/GPOS shaping.
+pub fn shape_arabic(input: &str) -> String {
+    shape_arabic_detailed(input).shaped_text
 }

@@ -1,0 +1,41 @@
+.TH H-TERMINAL-RUST 1 "December 2026" "H-TerminalRust 3.1.0" "User Commands"
+.SH NAME
+h-terminal-rust \- Arabic-first GPU-accelerated terminal emulator written in Rust
+.SH SYNOPSIS
+.B h-terminal-rust
+.SH DESCRIPTION
+.B H-TerminalRust
+is a pure Rust-native, cross-platform terminal emulator supporting Windows ConPTY
+and Linux POSIX PTY backends, GPU rendering via wgpu, UAX #9 bidirectional layout,
+HarfBuzz/rustybuzz Arabic shaping via cosmic-text, tabs, split panes, command
+palette, incremental buffer search, local command history, and sandboxed
+declarative plugins.
+.PP
+Logical Arabic character order is strictly preserved in terminal buffers, search,
+history, copy/paste, and shell input.
+.SH CONFIGURATION
+On Linux, configuration and local logs are stored under
+.I ~/.config/H-Terminal/
+(respecting
+.BR XDG_CONFIG_HOME ).
+Legacy v2 settings files are backed up before migration.
+.SH KEYBINDINGS
+.TP
+.B Ctrl+Shift+T / Ctrl+Shift+W
+New tab / Close active pane.
+.TP
+.B Alt+Shift+D / Alt+Shift+E
+Split vertical / Split horizontal.
+.TP
+.B Ctrl+Shift+P / Ctrl+Shift+F
+Command palette / Incremental search.
+.TP
+.B Ctrl+Shift+C / Ctrl+Shift+V
+Logical copy / Guarded bracketed paste.
+.TP
+.B Ctrl+, / F11
+Settings dialog / Toggle fullscreen.
+.SH AUTHOR
+Hayder Fuad (<https://github.com/asydalwr/H-TerminalRust>).
+.SH LICENSE
+MIT License. See LICENSE and THIRD_PARTY_NOTICES.md.

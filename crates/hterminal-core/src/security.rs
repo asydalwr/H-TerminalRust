@@ -22,8 +22,17 @@ pub struct SecurityGuard;
 
 impl SecurityGuard {
     pub const MAX_BACKGROUND_IMAGE_BYTES: u64 = 25 * 1024 * 1024;
+    const ALLOWED_IMAGE_EXTS: &'static [&'static str] = &["png", "jpg", "jpeg", "bmp", "webp"];
 
     pub fn evaluate_paste(text: &str, settings: &AppSettings) -> PasteSafetyAssessment {
+        Self::evaluate_paste_localized(text, settings, true)
+    }
+
+    pub fn evaluate_paste_localized(
+        text: &str,
+        settings: &AppSettings,
+        arabic: bool,
+    ) -> PasteSafetyAssessment {
         if text.is_empty() {
             return PasteSafetyAssessment {
                 requires_confirmation: false,
@@ -37,22 +46,27 @@ impl SecurityGuard {
             || text.contains("\u{009B}201~");
 
         if has_escape_or_breakout {
+            let msg = if arabic {
+                "النص المراد لصقه يحتوي على تسلسلات تحكم أو هروب (ESC/CSI) قد تتجاوز حماية اللصق. هل تريد المتابعة بعد إزالتها؟"
+            } else {
+                "Pasted text contains ESC/CSI control sequences that could bypass bracketed paste. Sanitize and paste?"
+            };
             return PasteSafetyAssessment {
                 requires_confirmation: true,
-                warning_message: Some(
-                    "النص المراد لصقه يحتوي على تسلسلات تحكم أو هروب (ESC/CSI) قد تتجاوز حماية اللصق. هل تريد المتابعة بعد إزالتها؟"
-                        .into(),
-                ),
+                warning_message: Some(msg.into()),
             };
         }
 
         let line_count = count_logical_lines(text);
         if settings.warn_on_multi_line_paste && line_count > 1 {
+            let msg = if arabic {
+                format!("النص المراد لصقه متعدد الأسطر ({line_count} سطر). هل تريد المتابعة؟")
+            } else {
+                format!("Pasted text spans {line_count} lines and may execute commands. Continue?")
+            };
             return PasteSafetyAssessment {
                 requires_confirmation: true,
-                warning_message: Some(format!(
-                    "النص المراد لصقه متعدد الأسطر ({line_count} سطر). هل تريد المتابعة؟"
-                )),
+                warning_message: Some(msg),
             };
         }
 
@@ -62,11 +76,16 @@ impl SecurityGuard {
             && (char_count > settings.large_paste_threshold_chars
                 || byte_count > settings.large_paste_threshold_chars * 4)
         {
+            let msg = if arabic {
+                format!(
+                    "النص المراد لصقه كبير ({char_count} حرف / {byte_count} بايت). هل تريد المتابعة؟"
+                )
+            } else {
+                format!("Pasted text is large ({char_count} chars / {byte_count} bytes). Continue?")
+            };
             return PasteSafetyAssessment {
                 requires_confirmation: true,
-                warning_message: Some(format!(
-                    "النص المراد لصقه كبير ({char_count} حرف / {byte_count} بايت). هل تريد المتابعة؟"
-                )),
+                warning_message: Some(msg),
             };
         }
 
@@ -141,7 +160,15 @@ impl SecurityGuard {
             return false;
         }
         let p = Path::new(trimmed);
-        if !p.is_file() || AppPaths::is_symlink(p) {
+        let ext_ok = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| {
+                let lower = e.to_ascii_lowercase();
+                Self::ALLOWED_IMAGE_EXTS.contains(&lower.as_str())
+            })
+            .unwrap_or(false);
+        if !ext_ok || !p.is_file() || AppPaths::is_symlink(p) {
             return false;
         }
         match std::fs::metadata(p) {
@@ -164,11 +191,27 @@ impl SecurityGuard {
         out
     }
 
+    pub fn quote_windows_shell_path(path: &str) -> String {
+        let cleaned: String = path.chars().filter(|c| !c.is_control()).collect();
+        if cleaned.contains([' ', '\t', '"', '&', '|', '(', ')', '^']) {
+            format!("\"{}\"", cleaned.replace('"', "\"\""))
+        } else {
+            cleaned
+        }
+    }
+
+    pub fn quote_shell_path_for_os(path: &str) -> String {
+        if cfg!(windows) {
+            Self::quote_windows_shell_path(path)
+        } else {
+            Self::quote_posix_shell_path(path)
+        }
+    }
+
     pub fn find_safe_urls(text: &str) -> Vec<DetectedUrl> {
         static URL_RE: OnceLock<Regex> = OnceLock::new();
-        let re = URL_RE.get_or_init(|| {
-            Regex::new(r#"https?://[^\s<>"'`]+"#).expect("valid URL regex")
-        });
+        let re =
+            URL_RE.get_or_init(|| Regex::new(r#"https?://[^\s<>"'`]+"#).expect("valid URL regex"));
 
         let mut results = Vec::new();
         for m in re.find_iter(text) {

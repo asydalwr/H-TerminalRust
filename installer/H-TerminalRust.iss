@@ -1,7 +1,7 @@
 ; H-TerminalRust Inno Setup 6 Installer Script (Per-User Default + Upgrade-Safe + Settings-Preserving)
 ; Copyright (c) 2026 Hayder Fuad. MIT License.
 #define MyAppName "H-TerminalRust"
-#define MyAppVersion "3.0.0"
+#define MyAppVersion "3.1.0"
 #define MyAppPublisher "Hayder Fuad"
 #define MyAppURL "https://github.com/asydalwr/H-TerminalRust"
 #define MyAppExeName "H-TerminalRust.exe"
@@ -36,7 +36,7 @@ UninstallDisplayName={#MyAppName} {#MyAppVersion}
 SetupIconFile=..\assets\branding\windows\h-terminal.ico
 WizardImageFile=..\assets\branding\windows\installer-wizard-banner.bmp
 WizardSmallImageFile=..\assets\branding\windows\installer-wizard-small.bmp
-VersionInfoVersion=3.0.0.0
+VersionInfoVersion=3.1.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoCopyright=Copyright (c) 2026 Hayder Fuad. MIT License.
 VersionInfoDescription=H-TerminalRust GPU Terminal Emulator Setup
@@ -54,6 +54,8 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README_AR.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\SECURITY.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\assets\branding\icons\h-terminal-256.png"; DestDir: "{app}\assets\branding\icons"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]

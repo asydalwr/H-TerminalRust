@@ -1,3 +1,21 @@
+use unicode_normalization::UnicodeNormalization;
+use unicode_segmentation::UnicodeSegmentation;
+
+/// Byte/char span of a single extended grapheme cluster in a logical string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GraphemeClusterSpan {
+    pub char_start: usize,
+    pub char_len: usize,
+    pub byte_start: usize,
+    pub byte_len: usize,
+}
+
+impl GraphemeClusterSpan {
+    pub fn char_end(&self) -> usize {
+        self.char_start + self.char_len
+    }
+}
+
 /// Checks if a character belongs to any Arabic Unicode block (including Extended-A/B/C and Presentation Forms).
 pub fn is_arabic_block(ch: char) -> bool {
     let cp = ch as u32;
@@ -9,10 +27,11 @@ pub fn is_arabic_block(ch: char) -> bool {
         | 0x08A0..=0x08FF // Arabic Extended-A
         | 0xFB50..=0xFDFF // Arabic Presentation Forms-A
         | 0xFE70..=0xFEFF // Arabic Presentation Forms-B
+        | 0x10EC0..=0x10EFF // Arabic Extended-C
     )
 }
 
-/// Checks if a character is an Arabic diacritic / tashkeel / annotation mark (zero-width combining).
+/// Checks if a character is an Arabic diacritic / tashkeel / Quranic annotation mark (zero-width combining).
 pub fn is_arabic_diacritic(ch: char) -> bool {
     let cp = ch as u32;
     matches!(
@@ -29,7 +48,7 @@ pub fn is_arabic_diacritic(ch: char) -> bool {
     )
 }
 
-/// Checks if a character is a combining mark (Arabic diacritics + common Unicode combining ranges).
+/// Checks if a character is a zero-width combining mark, joiner, variation selector, or skin-tone modifier.
 pub fn is_combining_mark(ch: char) -> bool {
     if is_arabic_diacritic(ch) {
         return true;
@@ -42,7 +61,11 @@ pub fn is_combining_mark(ch: char) -> bool {
         | 0x1DC0..=0x1DFF // Supplement
         | 0x20D0..=0x20FF // Symbols
         | 0xFE20..=0xFE2F // Half Marks
-        | 0x200C..=0x200D // ZWNJ / ZWJ
+        | 0x200C..=0x200F // ZWNJ / ZWJ / LRM / RLM
+        | 0x061C          // Arabic Letter Mark
+        | 0xFE00..=0xFE0F // Variation Selectors
+        | 0x1F3FB..=0x1F3FF // Emoji skin tone modifiers
+        | 0xE0100..=0xE01EF // Variation Selectors Supplement
     )
 }
 
@@ -64,7 +87,63 @@ pub fn is_arabic_letter(ch: char) -> bool {
         | 0x0750..=0x077F
         | 0x0870..=0x088E
         | 0x08A0..=0x08C9
+        | 0x10EC0..=0x10EFC
     )
+}
+
+/// Checks if a character is an Arabic-Indic or Extended Arabic-Indic digit.
+pub fn is_arabic_indic_digit(ch: char) -> bool {
+    matches!(ch, '\u{0660}'..='\u{0669}' | '\u{06F0}'..='\u{06F9}')
+}
+
+/// Checks if a character is common Arabic punctuation.
+pub fn is_arabic_punctuation(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{060C}'
+            | '\u{061B}'
+            | '\u{061F}'
+            | '\u{066A}'
+            | '\u{066B}'
+            | '\u{066C}'
+            | '\u{066D}'
+            | '\u{06D4}'
+    )
+}
+
+/// Normalizes logical text to Unicode NFC without mutating directionality or character order.
+pub fn normalize_logical(input: &str) -> String {
+    if input.is_empty() {
+        String::new()
+    } else {
+        input.nfc().collect()
+    }
+}
+
+/// Segments a string into extended grapheme clusters (preserving base + diacritics and emoji ZWJ sequences).
+pub fn grapheme_clusters(text: &str) -> Vec<&str> {
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        text.graphemes(true).collect()
+    }
+}
+
+/// Computes extended grapheme cluster spans in both char and byte indices.
+pub fn grapheme_cluster_spans(text: &str) -> Vec<GraphemeClusterSpan> {
+    let mut out = Vec::new();
+    let mut char_cursor = 0usize;
+    for (byte_start, g) in text.grapheme_indices(true) {
+        let char_len = g.chars().count();
+        out.push(GraphemeClusterSpan {
+            char_start: char_cursor,
+            char_len,
+            byte_start,
+            byte_len: g.len(),
+        });
+        char_cursor += char_len;
+    }
+    out
 }
 
 /// Checks if text contains any Arabic character.

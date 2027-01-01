@@ -5,11 +5,15 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Cross-platform native PTY host (Windows ConPTY and Linux/Unix POSIX PTY) with shell discovery and session management."
+description = "Cross-platform native PTY host (Windows ConPTY + JobObject and Linux/Unix POSIX PTY + IUTF8) with shell discovery and session management."
 
 [dependencies]
 hterminal-core = { path = "../hterminal-core" }
 hterminal-engine = { path = "../hterminal-engine" }
+hterminal-platform = { path = "../hterminal-platform" }
 portable-pty.workspace = true
 thiserror.workspace = true
 log.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

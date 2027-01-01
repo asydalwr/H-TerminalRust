@@ -11,17 +11,28 @@ description = "GPU-accelerated cross-platform terminal emulator UI built with wi
 name = "h-terminal"
 path = "src/main.rs"
 
+[[test]]
+name = "arabic_matrix"
+path = "../../tests/arabic/arabic_matrix.rs"
+
+[[test]]
+name = "perf_bench"
+path = "../../tests/perf/perf_bench.rs"
+
 [dependencies]
 hterminal-core = { path = "../hterminal-core" }
 hterminal-arabic = { path = "../hterminal-arabic" }
 hterminal-engine = { path = "../hterminal-engine" }
+hterminal-platform = { path = "../hterminal-platform" }
 hterminal-pty = { path = "../hterminal-pty" }
+hterminal-plugins = { path = "../hterminal-plugins" }
 winit.workspace = true
 wgpu.workspace = true
 pollster.workspace = true
 bytemuck.workspace = true
 cosmic-text.workspace = true
 arboard.workspace = true
+chrono.workspace = true
 log.workspace = true
 env_logger.workspace = true
 image.workspace = true

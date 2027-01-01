@@ -39,6 +39,18 @@ impl AppPaths {
         Self::data_dir().join("plugins")
     }
 
+    /// Original C# H-Terminal config location on Windows (`%LOCALAPPDATA%\HTerminal`).
+    pub fn legacy_config_dir() -> Option<PathBuf> {
+        #[cfg(windows)]
+        {
+            dirs::data_local_dir().map(|d| d.join("HTerminal"))
+        }
+        #[cfg(not(windows))]
+        {
+            dirs::config_dir().map(|d| d.join("hterminal"))
+        }
+    }
+
     pub fn default_home_dir() -> PathBuf {
         dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
     }
@@ -88,29 +100,38 @@ impl AppPaths {
                 .into_owned();
         }
 
-        // Single-pass %VAR% (Windows) or $VAR / ${VAR} (Unix)
+        // Single-pass %VAR% (Windows + cross-platform %USERPROFILE%) and $VAR / ${VAR} (Unix)
         let mut out = String::with_capacity(trimmed.len());
         let chars: Vec<char> = trimmed.chars().collect();
         let mut i = 0;
         while i < chars.len() {
-            if cfg!(windows) && chars[i] == '%' {
+            if chars[i] == '%' {
                 if let Some(end) = chars[i + 1..].iter().position(|&c| c == '%') {
                     let var_name: String = chars[i + 1..i + 1 + end].iter().collect();
-                    if let Ok(val) = std::env::var(&var_name) {
-                        out.push_str(&val);
-                    } else {
-                        out.push('%');
-                        out.push_str(&var_name);
-                        out.push('%');
+                    if var_name.eq_ignore_ascii_case("USERPROFILE") && !cfg!(windows) {
+                        out.push_str(&Self::default_home_dir().to_string_lossy());
+                        i += end + 2;
+                        continue;
                     }
-                    i += end + 2;
-                    continue;
+                    if cfg!(windows) {
+                        if let Ok(val) = std::env::var(&var_name) {
+                            out.push_str(&val);
+                        } else {
+                            out.push('%');
+                            out.push_str(&var_name);
+                            out.push('%');
+                        }
+                        i += end + 2;
+                        continue;
+                    }
                 }
             } else if !cfg!(windows) && chars[i] == '$' {
                 if i + 1 < chars.len() && chars[i + 1] == '{' {
                     if let Some(end) = chars[i + 2..].iter().position(|&c| c == '}') {
                         let var_name: String = chars[i + 2..i + 2 + end].iter().collect();
-                        if let Ok(val) = std::env::var(&var_name) {
+                        if var_name == "USERPROFILE" {
+                            out.push_str(&Self::default_home_dir().to_string_lossy());
+                        } else if let Ok(val) = std::env::var(&var_name) {
                             out.push_str(&val);
                         }
                         i += end + 3;
@@ -118,14 +139,14 @@ impl AppPaths {
                     }
                 } else {
                     let mut j = i + 1;
-                    while j < chars.len()
-                        && (chars[j].is_ascii_alphanumeric() || chars[j] == '_')
-                    {
+                    while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '_') {
                         j += 1;
                     }
                     if j > i + 1 {
                         let var_name: String = chars[i + 1..j].iter().collect();
-                        if let Ok(val) = std::env::var(&var_name) {
+                        if var_name == "USERPROFILE" {
+                            out.push_str(&Self::default_home_dir().to_string_lossy());
+                        } else if let Ok(val) = std::env::var(&var_name) {
                             out.push_str(&val);
                         }
                         i = j;
